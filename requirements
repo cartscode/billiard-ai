@@ -1,0 +1,9 @@
+ultralytics
+opencv-python
+flask
+fastapi
+uvicorn
+python-multipart
+google-genai
+pydantic
+requests

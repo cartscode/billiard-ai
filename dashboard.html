@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>9-Ball Stats</title>
+<style>
+  body { margin:0; padding:16px; background:#0d1117; color:#e6edf3; font-family:system-ui,sans-serif; }
+  main { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:16px; }
+  @media (max-width:900px) { main { grid-template-columns:1fr; } }
+  .panel { background:#161b22; border:1px solid #30363d; border-radius:8px; padding:14px; margin-bottom:12px; }
+  img { width:100%; display:block; border-radius:6px; }
+  table { width:100%; font-family:ui-monospace,Consolas,monospace; border-collapse:collapse; }
+  td, th { padding:4px 0; text-align:right; } td:first-child { text-align:left; color:#8b949e; }
+  button { background:#21262d; color:#e6edf3; border:1px solid #30363d; border-radius:6px; padding:8px 12px; cursor:pointer; }
+  button.on { border-color:#58a6ff; color:#58a6ff; }
+</style>
+</head>
+<body>
+<h2>9-Ball <span style="color:#58a6ff">Stats</span></h2>
+<main>
+  <div class="panel"><img id="frame" alt="Waiting for the tracker"></div>
+  <div>
+    <div class="panel">
+      <select id="video" style="width:100%; padding:8px; margin-bottom:8px"></select>
+      <button id="start">Start</button>
+      <p id="up">Pick a video, then press Start.</p>
+    </div>
+    <div class="panel">
+      <button id="P1">Player 1</button> <button id="P2">Player 2</button> <button id="rack">New rack</button>
+      <p id="live">Waiting...</p>
+    </div>
+    <div class="panel"><table id="stats"></table></div>
+    <div class="panel" id="ai">No AI result yet.</div>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const send = (body) => fetch("/api/control", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body) });
+$("P1").onclick = () => send({ player:"P1" });
+$("P2").onclick = () => send({ player:"P2" });
+$("rack").onclick = () => send({ new_rack:true });
+fetch("/api/videos").then((r) => r.json()).then((names) => {
+  for (const n of names) $("video").add(new Option(n, n));
+  if (!names.length) $("up").textContent = "Put a video in the videos folder, then refresh.";
+});
+$("start").onclick = async () => {
+  const r = await fetch("/api/start", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ name:$("video").value }) });
+  $("up").textContent = r.ok ? "Tracker starting..." : "Could not start";
+};
+
+const ROWS = [["Shots","shots"],["Pot %","pot_pct"],["Balls potted","balls_potted"],["Best run","best_run"],
+  ["Fouls","fouls"],["Racks won","racks_won"],["Avg seconds","avg_shot_s"],["Safeties","safeties"]];
+
+async function refresh() {
+  try {
+    const s = await (await fetch("/api/state")).json();
+    if (s.stats) {
+      $("live").textContent = `${s.live.player} · ${s.live.in_shot ? "shot in progress" : "at rest"} · rack ${s.rack.number} · left: ${s.rack.balls_remaining.join(" ")}`;
+      for (const p of ["P1","P2"]) $(p).className = s.live.player === p ? "on" : "";
+      $("stats").innerHTML = "<tr><th></th><th>P1</th><th>P2</th></tr>" + ROWS.map(([label,k]) =>
+        `<tr><td>${label}</td><td>${s.stats.P1[k] ?? "-"}</td><td>${s.stats.P2[k] ?? "-"}</td></tr>`).join("");
+    }
+    const a = s.last_ai;
+    if (a) $("ai").textContent = `Shot ${a.shot_id}: ${a.shot_type}, ${a.shot_outcome}. ${a.reasoning}`;
+  } catch (e) { $("live").textContent = "Server not reachable"; }
+  setTimeout(refresh, 700);
+}
+refresh();
+setInterval(() => { $("frame").src = "/frame.jpg?t=" + Date.now(); }, 400);
+</script>
+</body>
+</html>

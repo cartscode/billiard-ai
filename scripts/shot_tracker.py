@@ -1,0 +1,301 @@
+"""Phase 1 nine-ball stats from per-frame YOLO detections. Standard library only."""
+import json, math, os, time
+from collections import Counter, deque
+from statistics import median
+
+OBJECT_BALLS = [f"{i}_ball" for i in range(1, 10)]
+CUE, PLAYERS = "cue_ball", ("P1", "P2")
+
+# Distances are in frame widths, times in seconds (so frame rate doesn't matter)
+CFG = dict(
+    aspect=9 / 16,      # frame height / width
+    conf=0.35,
+    move_speed=0.08,    # cue speed that starts a shot
+    still_speed=0.015,  # below this a ball is at rest
+    start_frames=2,     # consecutive fast frames needed
+    window_s=0.3,       # speed is measured over this window (hides box jitter)
+    settle_s=1.0,       # everything at rest this long ends the shot
+    gone_s=0.7, gone_frames=5,   # both needed before a ball counts as gone
+    pocket_radius=0.035,
+    rack_min_balls=7, rack_spread=0.12,
+)
+
+
+class Track:
+    def __init__(self):
+        self.hist, self.votes, self.seen, self.missed, self.pos = deque(), Counter(), 0.0, 0, None
+
+    def add(self, pos, t, window):
+        if self.missed:            # reappeared: don't treat the jump as speed
+            self.hist.clear()
+        self.pos, self.seen, self.missed = pos, t, 0
+        self.hist.append((t, pos))
+        while len(self.hist) > 2 and t - self.hist[1][0] >= window:
+            self.hist.popleft()
+
+    def velocity(self):
+        if len(self.hist) < 2:
+            return (0.0, 0.0)
+        (t0, a), (t1, b) = self.hist[0], self.hist[-1]
+        dt = max(t1 - t0, 1e-3)
+        return ((b[0] - a[0]) / dt, (b[1] - a[1]) / dt)
+
+    def speed(self):
+        return math.hypot(*self.velocity())
+
+
+class ShotTracker:
+    def __init__(self, path="shot_events.json", on_shot_end=None, **cfg):
+        self.cfg = {**CFG, **cfg}
+        self.path, self.on_shot_end = path, on_shot_end   # hook for Phase 2
+        self.player = "P1"                                # set by your manual toggle
+        self.pocket_samples, self.pockets = [], []
+        self.tracks, self.shots = {}, []
+        self.rack_no, self.rack = 0, self._new_rack(active=False)
+        self.stats = {p: dict(shots=0, pot_shots=0, pot_pct=0.0, balls_potted=0, fouls=0,
+                              racks_won=0, current_run=0, best_run=0, dry_breaks=0,
+                              break_and_runs=0, avg_shot_s=None) for p in PLAYERS}
+        self.times = {p: [] for p in PLAYERS}
+        self.shot, self.fast, self.still_since, self.settled_at = None, 0, None, None
+        self.rest = {}   # positions before the cue started moving
+
+    # ---------- public ----------
+    def start_rack(self, t=0.0):
+        self.rack_no += 1
+        self.rack = self._new_rack(active=True)
+        self.shot, self.settled_at = None, None
+        for p in PLAYERS:
+            self.stats[p]["current_run"] = 0
+        return [self._event("rack_start", t, rack=self.rack_no)]
+
+    def update(self, detections, t):
+        """detections: [{'class', 'bbox': (x1,y1,x2,y2) normalized 0-1, 'conf'}]"""
+        events = []
+        self._ingest(detections, t)
+
+        if self.shot is None and self._is_rack():
+            if not self.rack["active"] or self.rack["shots"]:
+                events += self.start_rack(t)
+
+        cue = self.tracks.get(CUE)
+        if self.shot is None:
+            moving = cue and not cue.missed and cue.speed() > self.cfg["move_speed"]
+            self.fast = self.fast + 1 if moving else 0
+            if not self.fast:
+                self.rest = self._telemetry()
+            if self.fast >= self.cfg["start_frames"]:
+                events += self._start_shot(t)
+        else:
+            self._trace(t)
+            resting = all(tr.speed() < self.cfg["still_speed"]
+                          for tr in self.tracks.values() if not tr.missed)
+            # wait until every missing ball has passed the debounce
+            pending = any(tr.missed and not self._gone(tr, t) for tr in self.tracks.values())
+            if resting and not pending:
+                self.still_since = self.still_since or t
+                if t - self.still_since >= self.cfg["settle_s"]:
+                    events += self._end_shot(self.still_since, t)
+            else:
+                self.still_since = None
+
+        if events:
+            self.save()
+        return events
+
+    def state(self):
+        rack = {k: v for k, v in self.rack.items() if k != "clean_run"}
+        rack["number"] = self.rack_no
+        rack["balls_remaining"] = [i for i in range(1, 10) if i not in rack["potted"]]
+        return dict(schema_version=1, updated=time.time(),
+                    live=dict(player=self.player, in_shot=self.shot is not None),
+                    rack=rack, stats=self.stats, shots=self.shots[-200:])
+
+    def save(self):
+        with open(self.path + ".tmp", "w") as f:
+            json.dump(self.state(), f, indent=1)
+        try:
+            os.replace(self.path + ".tmp", self.path)   # readers never see half a file
+        except PermissionError:
+            pass                                        # Windows: file busy, next save wins
+
+    # ---------- internals ----------
+    def _new_rack(self, active):
+        return dict(active=active, shots=0, potted=[], winner=None, win_status=None,
+                    break_result=None, break_player=None, break_and_run=False, clean_run=True)
+
+    def _event(self, kind, t, **data):
+        return dict(type=kind, t=round(t, 2), **data)
+
+    def _center(self, b):
+        return ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2 * self.cfg["aspect"])
+
+    def _ingest(self, detections, t):
+        best = {}
+        for d in detections:
+            if d["conf"] < self.cfg["conf"]:
+                continue
+            c = self._center(d["bbox"])
+            if d["class"] == "pocket":
+                if len(self.pocket_samples) < 180:
+                    self._add_pocket(c)
+            elif d["class"] not in best or d["conf"] > best[d["class"]][1]:
+                best[d["class"]] = (c, d["conf"])
+
+        # Keep a ball's identity by position, so a one-frame 1/9 flip is outvoted
+        found, free = {}, dict(best)
+        for name, tr in self.tracks.items():
+            near = [(math.dist(tr.pos, c), k) for k, (c, _) in free.items()
+                    if (k == CUE) == (name == CUE)]
+            if near and min(near)[0] < 0.012:
+                found[name] = free.pop(min(near)[1]) + (min(near)[1],)
+        for k, (c, conf) in free.items():
+            if k not in found:
+                found[k] = (c, conf, k)
+
+        for name, (c, conf, label) in found.items():
+            tr = self.tracks.setdefault(name, Track())
+            tr.add(c, t, self.cfg["window_s"])
+            tr.votes[label] += conf
+        for name, tr in self.tracks.items():
+            if name not in found:
+                tr.missed += 1
+
+        # if the majority label changed, move the track to that name
+        for name, tr in list(self.tracks.items()):
+            top = tr.votes.most_common(1)[0][0]
+            if top != name and top not in self.tracks:
+                self.tracks[top] = self.tracks.pop(name)
+
+    def _add_pocket(self, c):
+        self.pocket_samples.append(c)
+        groups = []
+        for s in self.pocket_samples:
+            g = next((g for g in groups if math.dist(g[0], s) < 0.05), None)
+            g.append(s) if g else groups.append([s])
+        groups = sorted(groups, key=len, reverse=True)[:6]
+        self.pockets = [(median(x for x, _ in g), median(y for _, y in g)) for g in groups]
+
+    def _pocket_name(self, p):
+        xs, ys = [q[0] for q in self.pockets], [q[1] for q in self.pockets]
+        row = "top" if p[1] < (min(ys) + max(ys)) / 2 else "bottom"
+        third = (max(xs) - min(xs)) / 4
+        col = "left" if p[0] < min(xs) + third else "right" if p[0] > max(xs) - third else "middle"
+        return f"{row}_{col}"
+
+    def _near_pocket(self, tr):
+        """Last seen at a pocket, or heading into one when it vanished (fast pots)."""
+        vx, vy = tr.velocity()
+        for ahead in (0.0, 0.05, 0.1, 0.15):
+            p = (tr.pos[0] + vx * ahead, tr.pos[1] + vy * ahead)
+            for q in self.pockets:
+                if math.dist(p, q) <= self.cfg["pocket_radius"]:
+                    return self._pocket_name(q)
+        return None
+
+    def _gone(self, tr, t):
+        return tr.missed >= self.cfg["gone_frames"] and t - tr.seen >= self.cfg["gone_s"]
+
+    def _is_rack(self):
+        balls = [self.tracks[n] for n in OBJECT_BALLS
+                 if n in self.tracks and not self.tracks[n].missed]
+        nine = self.tracks.get("9_ball")
+        if len(balls) < self.cfg["rack_min_balls"] or not nine or nine.missed:
+            return False
+        return (all(b.speed() < self.cfg["still_speed"] for b in balls)
+                and max(math.dist(a.pos, b.pos) for a in balls for b in balls)
+                < self.cfg["rack_spread"])
+
+    def _start_shot(self, t):
+        events = [] if self.rack["active"] else self.start_rack(t)
+        is_break = self.rack["shots"] == 0 and not self.rack["potted"]
+        since = None
+        if self.settled_at is not None:
+            since = round(t - self.settled_at, 2)
+        self.shot = dict(id=len(self.shots) + 1, rack=self.rack_no, player=self.player,
+                         start=round(t, 2), is_break=is_break, time_before_s=since,
+                         before=self.rest, paths={}, first_moved=None)
+        self.fast, self.still_since = 0, None
+        return events + [self._event("shot_start", t, player=self.player, shot=self.shot["id"])]
+
+    def _telemetry(self):
+        a = self.cfg["aspect"]
+        return {n: [round(tr.pos[0], 4), round(tr.pos[1] / a, 4)]
+                for n, tr in self.tracks.items() if not tr.missed}
+
+    def _trace(self, t):
+        """Ball paths, and the first object ball to move (local lowest-ball check)."""
+        moved = []
+        for name, xy in self._telemetry().items():
+            path = self.shot["paths"].setdefault(name, [])
+            start = self.shot["before"].get(name)
+            last = path[-1][1:] if path else start
+            if last and math.dist(last, xy) > 0.01:
+                path.append([round(t, 2), *xy])
+            if name != CUE and start and math.dist(start, xy) > 0.012:
+                moved.append(int(name.split("_")[0]))
+        if moved and self.shot["first_moved"] is None:
+            self.shot["first_moved"] = moved[0] if len(moved) == 1 else 0   # 0 = unclear
+
+    def _end_shot(self, end, t):
+        shot, self.shot = self.shot, None
+        p, rack, events = shot["player"], self.rack, []
+        st = self.stats[p]
+        potted, scratch = [], False
+
+        for name, tr in list(self.tracks.items()):
+            if not tr.missed:
+                continue
+            pocket = self._near_pocket(tr)
+            del self.tracks[name]
+            if not pocket:
+                events.append(self._event("ball_lost", tr.seen, ball=name))  # review by hand
+            elif name == CUE:
+                scratch = True
+                events.append(self._event("scratch", tr.seen, player=p, pocket=pocket))
+            elif int(name.split("_")[0]) not in rack["potted"]:
+                num = int(name.split("_")[0])
+                potted.append(dict(ball=num, pocket=pocket, t=round(tr.seen, 2)))
+                events.append(self._event("pot", tr.seen, player=p, ball=num, pocket=pocket))
+
+        nums = [x["ball"] for x in potted]
+        rack["shots"] += 1
+        rack["potted"] += [n for n in nums if not (n == 9 and scratch)]  # 9 gets spotted
+
+        st["shots"] += 1
+        st["pot_shots"] += bool(nums)
+        st["pot_pct"] = round(100 * st["pot_shots"] / st["shots"], 1)
+        st["fouls"] += scratch
+        st["balls_potted"] += 0 if scratch else len(nums)
+        st["current_run"] = 0 if scratch or not nums else st["current_run"] + len(nums)
+        st["best_run"] = max(st["best_run"], st["current_run"])
+        for other in PLAYERS:
+            if other != p:
+                self.stats[other]["current_run"] = 0
+        if shot["time_before_s"] is not None:
+            self.times[p].append(shot["time_before_s"])
+            st["avg_shot_s"] = round(sum(self.times[p]) / len(self.times[p]), 1)
+
+        if shot["is_break"]:
+            rack["break_player"] = p
+            rack["break_result"] = "scratch" if scratch else "made" if nums else "dry"
+            st["dry_breaks"] += not nums
+        if scratch or not nums or p != rack["break_player"]:
+            rack["clean_run"] = False
+
+        if 9 in nums and not scratch:
+            # provisional until Phase 2 confirms the lowest ball was hit first
+            rack.update(active=False, winner=p, win_status="provisional")
+            st["racks_won"] += 1
+            rack["break_and_run"] = rack["clean_run"]
+            st["break_and_runs"] += rack["clean_run"]
+            events.append(self._event("rack_end", end, winner=p,
+                                      break_and_run=rack["break_and_run"]))
+
+        shot.update(end=round(end, 2), potted=potted, scratch=scratch,
+                    after=self._telemetry(), ai=None)
+        self.shots.append(shot)
+        self.settled_at = end
+        events.append(self._event("shot_end", end, shot=shot["id"], player=p, potted=nums))
+        if self.on_shot_end:
+            self.on_shot_end(shot)
+        return events

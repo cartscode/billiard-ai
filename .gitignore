@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+dataset/
+videos/
+runs/
+latest.*
+control.json
+shot_events.json
+ai_results.*
+log.txt
+.env

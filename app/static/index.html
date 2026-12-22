@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Billiards Detector</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --mute:#8b949e; --accent:#58a6ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,Segoe UI,sans-serif; }
+  header { padding:14px 24px; border-bottom:1px solid var(--line); font-weight:600; }
+  header span { color:var(--accent); }
+  main { display:grid; grid-template-columns:1fr 300px; gap:16px; padding:16px 24px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; }
+  .stage { position:relative; }
+  video { width:100%; height:auto; display:block; border-radius:6px; background:#000; }
+  canvas#overlay { position:absolute; left:0; top:0; pointer-events:none; }
+  h3 { margin:0 0 10px; font-size:13px; color:var(--mute); text-transform:uppercase; letter-spacing:.05em; }
+  label { display:block; margin-bottom:6px; font-size:14px; }
+  input[type=range] { width:100%; }
+  input[type=file] { width:100%; color:var(--mute); }
+  .row { display:flex; justify-content:space-between; align-items:center; padding:6px 0; font-family:ui-monospace,Consolas,monospace; font-size:14px; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:8px; }
+  .gap { height:16px; }
+  #status { color:var(--mute); font-size:13px; }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>Billiards <span>Detector</span> · live test</header>
+<main>
+  <div class="panel">
+    <div class="stage">
+      <video id="video" controls muted playsinline></video>
+      <canvas id="overlay"></canvas>
+    </div>
+  </div>
+  <div>
+    <div class="panel">
+      <h3>Video</h3>
+      <input type="file" id="file" accept="video/*">
+      <div class="gap"></div>
+      <label>Confidence: <span id="confVal">0.25</span></label>
+      <input type="range" id="conf" min="0.05" max="0.95" step="0.05" value="0.25">
+      <div class="gap"></div>
+      <div id="status">Choose a video, then press play.</div>
+    </div>
+    <div class="gap"></div>
+    <div class="panel">
+      <h3>Detections</h3>
+      <div id="counts"></div>
+      <div class="row"><span>Inference</span><span id="ms">-</span></div>
+    </div>
+  </div>
+</main>
+
+<script>
+const NAMES = ["1_ball","2_ball","3_ball","4_ball","5_ball","6_ball","7_ball","8_ball","9_ball","cue_ball","pocket"]; // same order as data.yaml
+const COLORS = ["#facc15","#3b82f6","#ef4444","#a855f7","#f97316","#22c55e","#b45309","#94a3b8","#fde68a","#f0f6fc","#22d3ee"];
+
+const video = document.getElementById("video");
+const overlay = document.getElementById("overlay");
+const octx = overlay.getContext("2d");
+const grab = document.createElement("canvas");
+const gctx = grab.getContext("2d");
+const countsEl = document.getElementById("counts");
+const statusEl = document.getElementById("status");
+const msEl = document.getElementById("ms");
+const confEl = document.getElementById("conf");
+
+confEl.oninput = () => (document.getElementById("confVal").textContent = (+confEl.value).toFixed(2));
+
+document.getElementById("file").onchange = (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  video.src = URL.createObjectURL(f);
+  statusEl.textContent = "Loaded. Press play.";
+};
+
+function renderCounts(c) {
+  countsEl.innerHTML = NAMES.map((n, i) =>
+    `<div class="row"><span><span class="dot" style="background:${COLORS[i]}"></span>${n}</span><span>${c[i] || 0}</span></div>`
+  ).join("");
+}
+renderCounts({});
+
+function draw(dets) {
+  overlay.width = video.clientWidth;
+  overlay.height = video.clientHeight;
+  octx.clearRect(0, 0, overlay.width, overlay.height);
+  octx.font = "12px ui-monospace, Consolas, monospace";
+  const counts = {};
+  for (const d of dets) {
+    counts[d.cls] = (counts[d.cls] || 0) + 1;
+    const [x1, y1, x2, y2] = d.box;
+    const x = x1 * overlay.width, y = y1 * overlay.height;
+    const w = (x2 - x1) * overlay.width, h = (y2 - y1) * overlay.height;
+    octx.strokeStyle = COLORS[d.cls] || "#fff";
+    octx.lineWidth = 2;
+    octx.strokeRect(x, y, w, h);
+    const label = `${d.name} ${d.conf.toFixed(2)}`;
+    const tw = octx.measureText(label).width + 6;
+    octx.fillStyle = COLORS[d.cls] || "#fff";
+    octx.fillRect(x, Math.max(0, y - 16), tw, 16);
+    octx.fillStyle = "#000";
+    octx.fillText(label, x + 3, Math.max(12, y - 4));
+  }
+  renderCounts(counts);
+}
+
+async function detect() {
+  const scale = Math.min(1, 960 / video.videoWidth);
+  grab.width = Math.round(video.videoWidth * scale);
+  grab.height = Math.round(video.videoHeight * scale);
+  gctx.drawImage(video, 0, 0, grab.width, grab.height);
+  const blob = await new Promise((r) => grab.toBlob(r, "image/jpeg", 0.8));
+  const fd = new FormData();
+  fd.append("file", blob, "frame.jpg");
+  const res = await fetch(`/predict?conf=${confEl.value}`, { method: "POST", body: fd });
+  if (!res.ok) throw new Error("Server error " + res.status);
+  const out = await res.json();
+  draw(out.detections);
+  msEl.textContent = out.ms + " ms";
+  statusEl.textContent = "Detecting...";
+}
+
+let looping = false;
+async function loop() {
+  if (looping) return;
+  looping = true;
+  while (!video.paused && !video.ended) {
+    try { await detect(); }
+    catch (e) { statusEl.textContent = "Error: " + e.message; break; }
+    await new Promise((r) => setTimeout(r, 30));
+  }
+  looping = false;
+}
+video.addEventListener("play", loop);
+video.addEventListener("seeked", () => { if (video.paused && video.videoWidth) detect().catch(() => {}); });
+</script>
+</body>
+</html>

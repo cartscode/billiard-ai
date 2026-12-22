@@ -1,0 +1,48 @@
+# billiard-ai
+
+Automated 9-ball statistics from an overhead video, using YOLO26, OpenCV and Flask.
+
+## Features
+- Detects balls 1–9, the cue ball and pockets (`models/9ball.pt`)
+- Tracks shots, pots, scratches, pot %, racks won and time per shot
+- Optional shot classification with Gemini (`gemini-helium`)
+- Web dashboard with video, stats and player buttons
+
+## Setup (Windows, Python 3.11)
+
+```powershell
+git clone https://github.com/YOUR_USERNAME/billiard-ai.git
+cd billiard-ai
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+mkdir videos
+```
+
+## Run
+
+Copy a video into `videos`, then:
+
+```powershell
+$env:GEMINI_API_KEY="your-key"   # optional, for AI shot classification
+python App.py
+```
+
+Open http://127.0.0.1:5000, pick a video and click **Start**.
+
+## Project structure
+
+| Path | Purpose |
+|---|---|
+| `App.py` | Flask server and dashboard routes |
+| `ai_stats.py` | Gemini shot classification |
+| `dashboard.html` | Web dashboard |
+| `scripts/run_tracker.py` | Runs detection on the video |
+| `scripts/shot_tracker.py` | Shot and rack logic |
+| `models/9ball.pt` | Trained model |
+
+## Limitations
+- Trained mostly on one overhead table, so other tables, balls or lighting may need more training data
+- Slow on CPU-only laptops
+- Pots hidden by players, ball-in-hand moves and foul calls should be checked by hand
+- When Gemini is enabled, shot frames are sent to Google

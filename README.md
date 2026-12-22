@@ -19,23 +19,29 @@ Run the following commands in PowerShell from the repository folder. The setup s
 
 For a fresh checkout with the export elsewhere, run `python local.py prepare --source "C:\path\to\export"` before setup. Preparation refuses to overwrite an existing dataset. After editing labels in the local copy, refresh the viewer with `python scripts\review.py`. If the project moves, update the absolute dataset path in `dataset\data.yaml`.
 
-## Validate, then fine-tune
+## Reproduce the reviewed run
+
+The training copy in `dataset/reviewed` is separate from both the label viewer and the original export. It contains 49 corrected class IDs across 48 images. The two yellow balls had reversed labels in frame 134211. The other 47 changes were striped 9-balls labeled as solid 1-balls. The obscured ball in frame 064680 was left unchanged. The file `dataset/reviewed/changes.csv` records each edit. Only the 194 training images contribute gradient updates.
+
+For a fresh checkout of the same export, run `python scripts/prepare_reviewed.py` once after setup. The script will stop if a reviewed copy is already present.
 
 First measure the original detector on validation images. Reuse the same reviewed validation labels, image size and threshold when comparing checkpoints. The two per-class lines use counts from the confusion matrix at confidence 0.35. A run at this threshold does not produce a full precision-recall curve.
 
 ```powershell
-.\.venv\Scripts\python.exe local.py validate
-.\.venv\Scripts\python.exe local.py train --epochs 60 --batch 2 --imgsz 960
-.\.venv\Scripts\python.exe local.py validate --weights .\runs\train\weights\best.pt
+.\.venv\Scripts\python.exe local.py validate --reviewed --batch 4 --name baseline_val
+.\.venv\Scripts\python.exe local.py train --reviewed --batch 4 --epochs 60 --name rafael_960
 ```
 
-Training starts a new fine-tuning run using Carter’s weights. It does not resume his optimizer. The smaller batch is a starting point for 8 GB VRAM. Drop to 1 if memory is tight. The script keeps hue fixed, reduces saturation and brightness changes and disables mosaic to preserve small ball details. Outputs go into a new folder under `runs`. Substitute the actual run directory if Ultralytics adds a numeric suffix. The original weights stay unchanged.
+Fine-tuning starts with Carter’s YOLO26s weights, freezes the first ten layers and uses AdamW at a starting learning rate of 0.0003. The script keeps hue fixed, reduces saturation and brightness changes, and disables mosaic to preserve small ball details. Training uses a batch of four at 960 pixels and stops after 15 epochs without a validation mAP50–95 improvement, up to 60 epochs. The original weights stay unchanged.
 
-Evaluate the chosen checkpoint on the held-out split once model selection is complete.
+After selecting the checkpoint on validation, compare both models on the same reviewed validation and test frames. The evaluation uses the standard low confidence cutoff for mAP and separate single-frame predictions for counts at 0.35. The report script reads the first run named `rafael_960` and the `comparison` output directory. Use a fresh run directory for a separate experiment.
 
 ```powershell
-.\.venv\Scripts\python.exe local.py test --weights .\runs\train\weights\best.pt
+.\.venv\Scripts\python.exe scripts\evaluate_reviewed.py runs\rafael_960\weights\best.pt
+.\.venv\Scripts\python.exe scripts\training_report.py
 ```
+
+Open [the model comparison](runs/comparison/index.html) to review performance on each class and links to the individual errors.
 
 ## Video dashboard
 

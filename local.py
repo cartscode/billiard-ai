@@ -62,6 +62,8 @@ def main():
     parser.add_argument("action", choices=["prepare", "check", "validate", "train", "test"])
     parser.add_argument("--source", type=Path, default=ROOT.parent)
     parser.add_argument("--weights", type=Path)
+    parser.add_argument("--reviewed", action="store_true", help="Use the visually corrected copy")
+    parser.add_argument("--name", help="Run output folder under runs/")
     parser.add_argument("--imgsz", type=int, default=960)
     parser.add_argument("--epochs", type=int, default=60)
     parser.add_argument("--batch", type=int, default=2)
@@ -74,7 +76,8 @@ def main():
     os.environ["YOLO_OFFLINE"] = "true"
     os.environ["YOLO_CONFIG_DIR"] = str(ROOT / ".local")
     os.environ["YOLO_AUTOINSTALL"] = "false"
-    config = DATA / "data.yaml"
+    folder = DATA / "reviewed" if args.reviewed else DATA
+    config = folder / "data.yaml"
     if not config.is_file():
         parser.error("First run python local.py prepare")
     if args.action == "test" and not args.weights:
@@ -92,17 +95,20 @@ def main():
     if [model.names[i] for i in range(len(model.names))] != NAMES:
         parser.error("Weights do not match the 11 dataset classes.")
     if args.action == "check":
-        image = next((DATA / "valid/images").glob("*.jpg"))
+        image = next((folder / "valid/images").glob("*.jpg"))
         result = model.predict(str(image), imgsz=args.imgsz, device=device, conf=0.35)[0]
         print(f"{image.name}: {len(result.boxes)} detections")
         return
     params = dict(data=str(config), imgsz=args.imgsz, device=device, batch=args.batch,
-                  workers=0, project=str(ROOT / "runs"), name=args.action)
+                  workers=0, project=str(ROOT / "runs"), name=args.name or args.action)
     if args.action == "train":
         if device == "cpu":
             parser.error("CUDA unavailable. Check the PyTorch installation before training.")
         model.train(**params, epochs=args.epochs, patience=15, seed=42, amp=True,
-                    hsv_h=0.0, hsv_s=0.15, hsv_v=0.15, mosaic=0.0, plots=True)
+                    freeze=10, optimizer="AdamW", lr0=0.0003, lrf=0.1, cos_lr=True,
+                    warmup_epochs=1.0, warmup_bias_lr=0.001, nbs=16,
+                    hsv_h=0.0, hsv_s=0.15, hsv_v=0.15, mosaic=0.0, close_mosaic=0,
+                    flipud=0.5, scale=0.12, translate=0.04, plots=True)
     else:
         # Use the dashboard threshold to measure deployed precision and recall.
         result = model.val(**params, split="test" if args.action == "test" else "val",

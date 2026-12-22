@@ -1,6 +1,6 @@
 # 9-ball AI on Windows
 
-This branch is based on Carter’s commit `978def8`. It uses the existing YOLO26s detector in `models/9ball.pt`. The smaller `yolo26n.pt` in the project root is a different model used by the original bus demo.
+This branch is based on Carter’s commit `978def8`. The dashboard and webcam use the fine-tuned YOLO26s detector in `models/9ball-reviewed.pt` and the stripe classifier in `models/yellow.pt`. Carter’s original detector remains in `models/9ball.pt`. See [results and limitations](results/README.md) for the comparison.
 
 ## Start here
 
@@ -43,13 +43,25 @@ After selecting the checkpoint on validation, compare both models on the same re
 
 Open [the model comparison](runs/comparison/index.html) to review performance on each class and links to the individual errors.
 
+## Train and evaluate the yellow-ball classifier
+
+Run these commands from the repository root. The first trains a new classifier in `runs`. The second evaluates the shipped pair of weights and writes separate JSON metrics and error lists for validation and test in `runs/comparison/refined_*`.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/train_yellow.py
+.\.venv\Scripts\python.exe scripts/evaluate_reviewed.py --refined
+.\.venv\Scripts\python.exe -m unittest -v test_local test_detector
+```
+
+To evaluate your own pair in a separate checkout, place the selected YOLO checkpoint at `models/9ball-reviewed.pt` and the trained classifier at `models/yellow.pt`. Keep the original pair for comparison. Setting `BILLIARD_WEIGHTS` to another detector path selects single-scale inference and bypasses the stripe classifier. For example, set `$env:BILLIARD_WEIGHTS = "models/9ball.pt"` to use Carter’s model. Run `Remove-Item Env:BILLIARD_WEIGHTS` to restore the default in that PowerShell session.
+
 ## Video dashboard
 
 Put a match video in `videos` and launch `dashboard.cmd`. Open [the dashboard](http://127.0.0.1:5000), select the video and press Start. Use Ctrl+C in the server window to stop. Each new video resets the current session files. To try a different detector, set `$env:BILLIARD_WEIGHTS` to the path of its trusted local checkpoint before launching.
 
 The local launcher disables Gemini, including when an API key is present. No key is needed. The optional upstream integration sends before/after shot images and telemetry to Google for shot analysis. It does not retrain YOLO or relabel detections. No credentials belong in this repository.
 
-## What the saved model tells us
+## Carter’s original checkpoint
 
 The checkpoint records Ultralytics 8.4.253, YOLO26s, 960 px, batch 8, a 100-epoch limit and patience 20. Stored aggregate metrics are precision 95.96%, recall 95.10%, mAP50 96.16% and mAP50–95 77.60%. These are historical results measured on Carter’s data. We have no confirmed confidence threshold for his Messenger plots. They show 9 of 34 objects labeled as 1-balls predicted as 9-balls, and 1 of 43 in the reverse direction. Check contradictory labels first.
 

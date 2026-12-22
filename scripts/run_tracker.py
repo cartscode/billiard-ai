@@ -8,8 +8,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import requests
-import torch
-from ultralytics import YOLO
+from detector import Detector
 from shot_tracker import ShotTracker
 
 START_MINUTE, TARGET_FPS = 0, 10
@@ -18,9 +17,10 @@ if len(sys.argv) > 1:          # the dashboard passes the uploaded file
 else:
     video = next(p for p in Path("videos").iterdir() if p.suffix.lower() in (".mp4", ".mkv", ".mov", ".avi"))
 cloud = os.getenv("BILLIARD_ENABLE_GEMINI") == "1" and bool(os.getenv("GEMINI_API_KEY"))
-model = YOLO(os.getenv("BILLIARD_WEIGHTS", "models/9ball.pt"))
-device = 0 if torch.cuda.is_available() else "cpu"
+model = Detector()
 cap = cv2.VideoCapture(str(video))
+if not cap.isOpened():
+    raise SystemExit(f"Cannot open {video}")
 fps = cap.get(cv2.CAP_PROP_FPS) or 30
 step = max(1, round(fps / TARGET_FPS))
 i = int(START_MINUTE * 60 * fps)
@@ -83,7 +83,7 @@ while cap.grab():
                 tracker.start_rack(t)
         except (OSError, ValueError):
             stamp = 0
-    r = model(frame, device=device, imgsz=960, conf=0.35, verbose=False)[0]
+    r = model.predict(frame)
     dets = [{"class": model.names[int(k)], "bbox": b, "conf": c}
             for b, c, k in zip(r.boxes.xyxyn.tolist(), r.boxes.conf.tolist(), r.boxes.cls.tolist())]
     if cloud:
@@ -99,5 +99,6 @@ while cap.grab():
     except PermissionError:
         pass   # file busy, the next frame will update it
 
+cap.release()
 tracker.save()
 pool.shutdown(wait=True)

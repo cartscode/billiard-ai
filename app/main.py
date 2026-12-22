@@ -1,29 +1,23 @@
-import os
 import time
 from pathlib import Path
 
 import cv2
 import numpy as np
-import torch
 from fastapi import FastAPI, File, Query, UploadFile
 from fastapi.responses import FileResponse
-from ultralytics import YOLO
-
-MODEL_PATH = Path(__file__).resolve().parents[1] / os.getenv("BILLIARD_WEIGHTS", "models/9ball.pt")
-DEVICE = 0 if torch.cuda.is_available() else "cpu"
-IMGSZ = 960  # same size as training
+from scripts.detector import CONF, Detector
 
 app = FastAPI()
-model = YOLO(MODEL_PATH)
+model = Detector()
 STATIC = Path(__file__).parent / "static"
 
 
 @app.post("/predict")
-async def predict(file: UploadFile = File(...), conf: float = Query(0.25)):
+async def predict(file: UploadFile = File(...), conf: float = Query(CONF, ge=0, le=1)):
     data = await file.read()
     img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
     t0 = time.perf_counter()
-    r = model.predict(img, imgsz=IMGSZ, conf=conf, device=DEVICE, verbose=False)[0]
+    r = model.predict(img, conf=conf)
     ms = (time.perf_counter() - t0) * 1000
     dets = [
         {"cls": int(k), "name": model.names[int(k)], "conf": round(c, 3), "box": b}

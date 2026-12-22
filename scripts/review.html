@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>9-Ball · Label review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101819;color:#f5f5ee;font:15px/1.45 "Segoe UI",sans-serif}
+main{max-width:1420px;margin:auto;padding:clamp(16px,3vw,42px)}
+header,nav,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(23px,3vw,34px);letter-spacing:-1.1px;line-height:1.1;margin:8px 0 0}
+small{font-weight:700;text-transform:uppercase;color:#90d8c1;letter-spacing:1.7px}
+nav{margin:24px 0 15px}button,select,a{border-radius:7px;border:1px solid #455454;background:#192626;color:inherit;padding:9px 13px;cursor:pointer;font:inherit;text-decoration:none}
+button:hover,a:hover,select:hover{background:#294040}button:disabled{opacity:.45;cursor:default}
+button.primary{background:#9ae2c8;color:#123a30;font-weight:650}input{accent-color:#94dcc3}
+section{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:18px;align-items:start}
+figure{margin:0}#view{width:100%;display:block;background:#1b2728;border-radius:10px}
+aside{border:1px solid #314040;border-radius:10px;background:#182525;padding:20px}
+h2{font-size:22px;margin:5px 0 12px}#tiles{display:flex;gap:10px;flex-wrap:wrap}
+canvas.crop{width:96px;border-radius:7px;display:block;margin-bottom:6px}
+#note{color:#ffd666}p,footer,figcaption{color:#afc2c1;font-size:14px}figcaption{text-align:center}
+footer{margin-top:14px}input[type=range]{width:100%;margin:18px 0 0}#pos{font-variant-numeric:tabular-nums}
+@media(max-width:870px){section{grid-template-columns:1fr}aside{padding:15px}}
+</style>
+<main>
+<header><div><small>9-Ball &nbsp; / &nbsp; Local dataset</small><h1>Label review</h1></div>
+<div class="row"><select id="mode" aria-label="Select frames"><option value="flag">Yellow-ball review</option><option value="all">All frames</option>
+<option value="train">Training</option><option value="valid">Validation</option><option value="test">Test</option></select>
+<label><input type="checkbox" id="show" checked> Show labels</label></div></header>
+<nav><div class="row"><button id="prev">← Previous</button><button id="next" class="primary">Next →</button><span id="pos"></span></div>
+<div class="row"><a id="photo" target="_blank">Original image</a><a id="txt" target="_blank">Label file</a></div></nav>
+<section><figure><canvas id="view" width="1920" height="1080" aria-label="Pool table with ground truth labels"></canvas>
+<input aria-label="Frame number" id="slider" type="range" min="0" value="0">
+<footer><span>Dataset labels only · No model predictions</span><span>Use ← and → to browse</span></footer></figure>
+<aside><small id="split"></small><h2 id="name"></h2><p id="counts"></p><div id="tiles"></div>
+<p id="note"></p><p>Check the white areas on the ball. The 1 is solid yellow. The 9 has a yellow band with white caps.</p>
+<p>This view is read-only. A flagged frame needs visual review before relabeling.</p></aside></section></main>
+<script>
+const frames=/*FRAMES*/[], $=id=>document.getElementById(id), canvas=$('view'),ctx=canvas.getContext('2d');
+let list=[],i=0,token=0;
+function filter(){
+ const mode=$('mode').value;
+ list=frames.filter(f=>mode==='all'||(mode==='flag'?f.flag:f.split===mode));
+ if(!list.length){$('mode').value='all';list=frames}
+ $('slider').max=list.length-1; draw(0)
+}
+function draw(index){
+ i=Math.min(list.length-1,Math.max(0,index));
+ const f=list[i],img=new Image(),current=++token;
+ $('photo').href=f.src;$('txt').href=f.label;$('pos').textContent=(i+1)+' of '+list.length;
+ $('name').textContent='Frame '+f.id;$('split').textContent=({train:'Training',valid:'Validation',test:'Test'})[f.split];
+ $('prev').disabled=!i;$('next').disabled=i===list.length-1;$('slider').value=i;
+ const pockets=f.boxes.filter(b=>b[0]===10).length;
+ $('counts').textContent=(f.boxes.length-pockets)+' ball boxes · '+pockets+' pocket boxes';
+ $('note').textContent=f.flag?(f.id==='134211'?'Check for reversed labels on both yellow balls.':'Check whether the 1-ball label belongs to the striped 9-ball.'):'';
+ $('tiles').replaceChildren();ctx.clearRect(0,0,1920,1080);
+ img.onload=()=>{
+  if(current!==token)return;
+  ctx.drawImage(img,0,0,1920,1080);
+  f.boxes.forEach(([c,x,y,w,h],line)=>{
+   const yellow=c===0||c===8,label=c===10?'Pocket':c===9?'Cue':String(c+1);
+   if(yellow){
+    const fig=document.createElement('figure'),crop=document.createElement('canvas'),caption=document.createElement('figcaption');
+    crop.width=crop.height=160;crop.className='crop';
+    crop.getContext('2d').drawImage(img,x*img.width-22,y*img.height-22,44,44,0,0,160,160);
+    caption.textContent='#'+label+' · line '+(line+1);fig.append(crop,caption);$('tiles').append(fig)
+   }
+   if(!$('show').checked)return;
+   const l=(x-w/2)*1920,t=(y-h/2)*1080;
+   ctx.lineWidth=yellow?4:2;ctx.strokeStyle=ctx.fillStyle=yellow?'#ffda55':'#92eed4';
+   ctx.strokeRect(l,t,w*1920,h*1080);ctx.font='bold 21px Segoe UI';
+   ctx.fillRect(l-1,t-28,ctx.measureText(label).width+13,27);ctx.fillStyle='#101819';ctx.fillText(label,l+5,t-7)
+  })
+ };
+ img.onerror=()=>{if(current===token)$('note').textContent='Image missing. Keep this viewer in the dataset folder.'};
+ img.src=f.src;
+}
+$('next').onclick=()=>draw(i+1);$('prev').onclick=()=>draw(i-1);
+$('slider').oninput=e=>draw(+e.target.value);$('mode').onchange=filter;$('show').onchange=()=>draw(i);
+document.onkeydown=e=>{if(['SELECT','INPUT'].includes(e.target.tagName))return;if(e.key==='ArrowRight')draw(i+1);if(e.key==='ArrowLeft')draw(i-1)};
+filter();
+</script></html>

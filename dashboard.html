@@ -14,16 +14,29 @@
   td, th { padding:4px 0; text-align:right; } td:first-child { text-align:left; color:#8b949e; }
   button { background:#21262d; color:#e6edf3; border:1px solid #30363d; border-radius:6px; padding:8px 12px; cursor:pointer; }
   button.on { border-color:#58a6ff; color:#58a6ff; }
+  button:disabled { opacity:.5; cursor:default; }
+  #review { color:#92eed4; font-weight:600; }
+  #setup { color:#ffd666; }
+  #empty { text-align:center; padding:18% 7%; color:#afc2c1; }
+  #empty strong { display:block; color:#e6edf3; font-size:22px; }
+  img[hidden] { display:none; }
 </style>
 </head>
 <body>
 <h2>9-Ball <span style="color:#58a6ff">Stats</span></h2>
 <main>
-  <div class="panel"><img id="frame" alt="Waiting for the tracker"></div>
+  <div class="panel">
+    <img id="frame" hidden alt="Current video frame">
+    <div id="empty"><strong>Waiting for a match video</strong>
+      <p>Select a video to track shots, or review the labeled training images.</p>
+      <a hidden id="review" href="/dataset/review.html">Open label review →</a>
+    </div>
+  </div>
   <div>
     <div class="panel">
       <select id="video" style="width:100%; padding:8px; margin-bottom:8px"></select>
-      <button id="start">Start</button>
+      <button id="start" disabled>Start</button>
+      <p id="setup"></p>
       <p id="up">Pick a video, then press Start.</p>
     </div>
     <div class="panel">
@@ -40,13 +53,16 @@ const send = (body) => fetch("/api/control", { method:"POST", headers:{"Content-
 $("P1").onclick = () => send({ player:"P1" });
 $("P2").onclick = () => send({ player:"P2" });
 $("rack").onclick = () => send({ new_rack:true });
-fetch("/api/videos").then((r) => r.json()).then((names) => {
+Promise.all(["/api/videos","/api/status"].map(url=>fetch(url).then(r=>r.json()))).then(([names,status]) => {
+  $("review").hidden = !status.review;
+  $("setup").textContent = status.problem;
+  $("start").disabled = !!status.problem || !names.length;
   for (const n of names) $("video").add(new Option(n, n));
   if (!names.length) $("up").textContent = "Put a video in the videos folder, then refresh.";
 });
 $("start").onclick = async () => {
   const r = await fetch("/api/start", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ name:$("video").value }) });
-  $("up").textContent = r.ok ? "Tracker starting..." : "Could not start";
+  $("up").textContent = r.ok ? "Tracker starting..." : (await r.json()).error;
 };
 
 const ROWS = [["Shots","shots"],["Pot %","pot_pct"],["Balls potted","balls_potted"],["Best run","best_run"],
@@ -62,12 +78,14 @@ async function refresh() {
         `<tr><td>${label}</td><td>${s.stats.P1[k] ?? "-"}</td><td>${s.stats.P2[k] ?? "-"}</td></tr>`).join("");
     }
     const a = s.last_ai;
-    if (a) $("ai").textContent = `Shot ${a.shot_id}: ${a.shot_type}, ${a.shot_outcome}. ${a.reasoning}`;
+    $("ai").textContent = !s.cloud_analysis ? "Local tracking · Gemini off" :
+      a ? `Shot ${a.shot_id}: ${a.shot_type}, ${a.shot_outcome}. ${a.reasoning}` : "Waiting for shot analysis";
   } catch (e) { $("live").textContent = "Server not reachable"; }
   setTimeout(refresh, 700);
 }
 refresh();
-setInterval(() => { $("frame").src = "/frame.jpg?t=" + Date.now(); }, 400);
+$("frame").onload = () => { $("frame").hidden = false; $("empty").hidden = true; };
+setInterval(() => { if (!$("start").disabled) $("frame").src = "/frame.jpg?t=" + Date.now(); }, 400);
 </script>
 </body>
 </html>

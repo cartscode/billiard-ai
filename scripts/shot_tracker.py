@@ -131,6 +131,7 @@ class ShotTracker:
 
     def _ingest(self, detections, t):
         best = {}
+        yellow = []
         for d in detections:
             if d["conf"] < self.cfg["conf"]:
                 continue
@@ -138,12 +139,31 @@ class ShotTracker:
             if d["class"] == "pocket":
                 if len(self.pocket_samples) < 180:
                     self._add_pocket(c)
+            elif d["class"] in ("1_ball", "9_ball"):
+                yellow.append((c, d["conf"], d["class"]))
             elif d["class"] not in best or d["conf"] > best[d["class"]][1]:
                 best[d["class"]] = (c, d["conf"])
 
-        # Keep a ball's identity by position, so a one-frame 1/9 flip is outvoted
-        found, free = {}, dict(best)
+        # Match existing yellow tracks BEFORE collapsing repeated class labels.
+        # A second box at the same spot cannot establish a second ball.
+        found, used = {}, set()
+        pairs = sorted((math.dist(tr.pos, pos), -score, name, i)
+                       for name, tr in self.tracks.items()
+                       if name in ("1_ball", "9_ball") and not self._gone(tr, t)
+                       for i, (pos, score, _) in enumerate(yellow))
+        for distance, _, name, i in pairs:
+            if distance < 0.012 and name not in found and i not in used:
+                if all(math.dist(yellow[i][0], v[0]) >= 0.009 for v in found.values()):
+                    found[name] = yellow[i]
+                    used.add(i)
+        for pos, score, name in sorted(yellow, key=lambda y: -y[1]):
+            if name not in found and all(math.dist(pos, v[0]) >= 0.009 for v in found.values()):
+                found[name] = (pos, score, name)
+
+        free = dict(best)
         for name, tr in self.tracks.items():
+            if name in ("1_ball", "9_ball"):
+                continue
             near = [(math.dist(tr.pos, c), k) for k, (c, _) in free.items()
                     if (k == CUE) == (name == CUE)]
             if near and min(near)[0] < 0.012:

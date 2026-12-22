@@ -1,0 +1,52 @@
+# 9-ball AI on Windows
+
+This branch is based on Carter’s commit `978def8`. It uses the existing YOLO26s detector in `models/9ball.pt`. The smaller `yolo26n.pt` in the project root is a different model used by the original bus demo.
+
+## Start here
+
+Open [the label viewer](dataset/review.html) in a browser. It works offline without Python packages. Use the drop-down to see all 351 images or one split. The yellow-ball review list is specific to this export. It contains 47 possible striped balls labeled as solid and one possible pair of reversed labels. The viewer displays annotations, so changing thresholds will have no effect on these boxes.
+
+The original export lives one directory above this project. The separate, ignored `dataset` folder holds 194 training, 47 validation and 110 test images. For the exact audited copy of validation frame 163856, the preparation script kept lines 2–16, removing 16 redundant annotations. All other labels were preserved. Review class 0 (1-ball) and class 8 (9-ball) before training. Keep the test split out of training and model selection.
+
+## Setup
+
+Run the following commands in PowerShell from the repository folder. The setup script uses uv, Python 3.12 and the CUDA 12.8 build of PyTorch. It checks the GPU and does not run training. If an installation is already active, wait for it to finish before retrying.
+
+```powershell
+.\setup.cmd
+.\.venv\Scripts\python.exe local.py check
+```
+
+For a fresh checkout with the export elsewhere, run `python local.py prepare --source "C:\path\to\export"` before setup. Preparation refuses to overwrite an existing dataset. After editing labels in the local copy, refresh the viewer with `python scripts\review.py`. If the project moves, update the absolute dataset path in `dataset\data.yaml`.
+
+## Validate, then fine-tune
+
+First measure the original detector on validation images. Reuse the same reviewed validation labels, image size and threshold when comparing checkpoints. The two per-class lines use counts from the confusion matrix at confidence 0.35. A run at this threshold does not produce a full precision-recall curve.
+
+```powershell
+.\.venv\Scripts\python.exe local.py validate
+.\.venv\Scripts\python.exe local.py train --epochs 60 --batch 2 --imgsz 960
+.\.venv\Scripts\python.exe local.py validate --weights .\runs\train\weights\best.pt
+```
+
+Training starts a new fine-tuning run using Carter’s weights. It does not resume his optimizer. The smaller batch is a starting point for 8 GB VRAM. Drop to 1 if memory is tight. The script keeps hue fixed, reduces saturation and brightness changes and disables mosaic to preserve small ball details. Outputs go into a new folder under `runs`. Substitute the actual run directory if Ultralytics adds a numeric suffix. The original weights stay unchanged.
+
+Evaluate the chosen checkpoint on the held-out split once model selection is complete.
+
+```powershell
+.\.venv\Scripts\python.exe local.py test --weights .\runs\train\weights\best.pt
+```
+
+## Video dashboard
+
+Put a match video in `videos` and launch `dashboard.cmd`. Open [the dashboard](http://127.0.0.1:5000), select the video and press Start. Use Ctrl+C in the server window to stop. Each new video resets the current session files. To try a different detector, set `$env:BILLIARD_WEIGHTS` to the path of its trusted local checkpoint before launching.
+
+The local launcher disables Gemini, including when an API key is present. No key is needed. The optional upstream integration sends before/after shot images and telemetry to Google for shot analysis. It does not retrain YOLO or relabel detections. No credentials belong in this repository.
+
+## What the saved model tells us
+
+The checkpoint records Ultralytics 8.4.253, YOLO26s, 960 px, batch 8, a 100-epoch limit and patience 20. Stored aggregate metrics are precision 95.96%, recall 95.10%, mAP50 96.16% and mAP50–95 77.60%. These are historical results measured on Carter’s data. We have no confirmed confidence threshold for his Messenger plots. They show 9 of 34 objects labeled as 1-balls predicted as 9-balls, and 1 of 43 in the reverse direction. Check contradictory labels first.
+
+The tracker samples about 10 frames per second. This branch matches yellow balls to nearby existing tracks before collapsing repeated labels. This can preserve two previously identified stationary balls during a temporary label mix-up. It cannot reconstruct an unobserved ball or establish the identity of two newly appearing balls with the same predicted label. Check real match video before relying on scoring.
+
+Run `python -m unittest -v test_local` for the standard-library regression tests.

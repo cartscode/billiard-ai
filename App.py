@@ -1,17 +1,40 @@
 import json
+import os
 import subprocess
 import sys
+from importlib.util import find_spec
 from pathlib import Path
-from flask import Flask, jsonify, request, send_file
+from flask import Flask, jsonify, request, send_file, send_from_directory
 from ai_stats import bp as ai_stats_bp
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).resolve().parent
 app = Flask(__name__)
 app.register_blueprint(ai_stats_bp)
 tracker = None   # the running run_tracker.py process
 
 
 VIDEO_TYPES = (".mp4", ".mkv", ".mov", ".avi")
+
+
+def detector_status():
+    missing = [name for name in ("cv2", "torch", "ultralytics", "requests") if find_spec(name) is None]
+    if missing:
+        return "Detector setup pending. Missing packages: " + ", ".join(missing)
+    if not (ROOT / os.getenv("BILLIARD_WEIGHTS", "models/9ball.pt")).is_file():
+        return "Detector weights missing."
+    return ""
+
+
+@app.get("/api/status")
+def status():
+    return jsonify(problem=detector_status(), review=(ROOT / "dataset/review.html").is_file())
+
+
+@app.get("/dataset/<path:name>")
+def dataset(name):
+    if name != "review.html" and Path(name).suffix.lower() not in (".txt", ".jpg"):
+        return "", 404
+    return send_from_directory(ROOT / "dataset", name)
 
 
 @app.get("/api/videos")
@@ -28,13 +51,15 @@ def start():
     name = (request.get_json() or {}).get("name", "")
     if name not in videos().get_json():
         return jsonify(error="Video not found"), 404
+    if problem := detector_status():
+        return jsonify(error=problem), 503
     if tracker and tracker.poll() is None:
         tracker.terminate()
         tracker.wait()
     for old in ("control.json", "ai_results.json", "shot_events.json", "latest.jpg"):
-        Path(old).unlink(missing_ok=True)
+        (ROOT / old).unlink(missing_ok=True)
     tracker = subprocess.Popen([sys.executable, str(ROOT / "scripts" / "run_tracker.py"),
-                                str(ROOT / "videos" / name)])
+                                str(ROOT / "videos" / name)], cwd=ROOT)
     return jsonify(ok=True)
 
 
@@ -58,4 +83,5 @@ def api_control():
 
 
 if __name__ == "__main__":
-    app.run(port=5000, threaded=True)
+    os.chdir(ROOT)
+    app.run(host="127.0.0.1", port=5000, threaded=True)

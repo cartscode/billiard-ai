@@ -3,13 +3,12 @@ import json, os, threading
 from pathlib import Path
 from typing import Literal, Optional
 from flask import Blueprint, jsonify, request
-from google import genai
-from google.genai import types
 from pydantic import BaseModel, Field
 
 MODEL, THINKING, TRUST = "gemini-helium", "low", 0.7
 EVENTS, AI = Path("shot_events.json"), Path("ai_results.json")
 bp, lock, _client = Blueprint("ai_stats", __name__), threading.Lock(), None
+ENABLED = os.environ.get("BILLIARD_ENABLE_GEMINI") == "1" and bool(os.environ.get("GEMINI_API_KEY"))
 
 
 class ShotAI(BaseModel):
@@ -39,6 +38,8 @@ def read(path, default):
 
 
 def classify(shot, before, after):
+    from google import genai
+    from google.genai import types
     global _client
     _client = _client or genai.Client(http_options=types.HttpOptions(timeout=45_000))
     on_table = [int(n.split("_")[0]) for n in shot["before"] if n[0].isdigit()]
@@ -68,6 +69,8 @@ def classify(shot, before, after):
 
 @bp.post("/api/ai-stats")
 def ai_stats():
+    if not ENABLED:
+        return jsonify(error="Cloud analysis disabled"), 403
     try:
         shot = json.loads(request.form["telemetry"])
         before, after = request.files["before"].read(), request.files["after"].read()
@@ -95,7 +98,8 @@ def ai_stats():
 @bp.get("/api/state")
 def state():
     """Local stats plus AI results. Adjustments are computed on read, never saved twice."""
-    data, store = read(EVENTS, {}), read(AI, {})
+    data, store = read(EVENTS, {}), read(AI, {}) if ENABLED else {}
+    data["cloud_analysis"] = ENABLED
     results = list(store.get("results", {}).values())
     by_id = {r["shot_id"]: r for r in results}
     for shot in data.get("shots", []):

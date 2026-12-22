@@ -1,0 +1,9 @@
+# Windows local detector, dashboard and training. Install CUDA torch first.
+ultralytics==8.4.253
+opencv-python<4.14
+Flask>=3,<4
+fastapi
+uvicorn
+python-multipart
+pydantic>=2
+requests

@@ -8,6 +8,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import requests
+import torch
 from ultralytics import YOLO
 from shot_tracker import ShotTracker
 
@@ -16,7 +17,9 @@ if len(sys.argv) > 1:          # the dashboard passes the uploaded file
     video = Path(sys.argv[1])
 else:
     video = next(p for p in Path("videos").iterdir() if p.suffix.lower() in (".mp4", ".mkv", ".mov", ".avi"))
-model = YOLO("models/9ball.pt")
+cloud = os.getenv("BILLIARD_ENABLE_GEMINI") == "1" and bool(os.getenv("GEMINI_API_KEY"))
+model = YOLO(os.getenv("BILLIARD_WEIGHTS", "models/9ball.pt"))
+device = 0 if torch.cuda.is_available() else "cpu"
 cap = cv2.VideoCapture(str(video))
 fps = cap.get(cv2.CAP_PROP_FPS) or 30
 step = max(1, round(fps / TARGET_FPS))
@@ -60,7 +63,7 @@ def on_shot_end(shot):
                 {"telemetry": json.dumps(telemetry)})
 
 
-tracker, control, stamp = ShotTracker(on_shot_end=on_shot_end), Path("control.json"), 0
+tracker, control, stamp = ShotTracker(on_shot_end=on_shot_end if cloud else None), Path("control.json"), 0
 tracker.save()
 
 while cap.grab():
@@ -80,12 +83,13 @@ while cap.grab():
                 tracker.start_rack(t)
         except (OSError, ValueError):
             stamp = 0
-    r = model(frame, imgsz=960, conf=0.35, verbose=False)[0]
+    r = model(frame, device=device, imgsz=960, conf=0.35, verbose=False)[0]
     dets = [{"class": model.names[int(k)], "bbox": b, "conf": c}
             for b, c, k in zip(r.boxes.xyxyn.tolist(), r.boxes.conf.tolist(), r.boxes.cls.tolist())]
-    if not tracker.shot and not tracker.fast:
-        frames["before"] = jpg(frame)   # last frame at rest
-    frames["after"] = jpg(frame)
+    if cloud:
+        frames["after"] = jpg(frame)
+        if not tracker.shot and not tracker.fast:
+            frames["before"] = frames["after"]
     for e in tracker.update(dets, t):
         print(e)
     view = cv2.resize(r.plot(line_width=2, conf=False), (960, 540))

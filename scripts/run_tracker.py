@@ -49,7 +49,9 @@ def table_coords(shot):
 
 def post(files, data):
     try:
-        requests.post(API, files=files, data=data, timeout=60).raise_for_status()
+        res = requests.post(API, files=files, data=data, timeout=60)
+        if not res.ok:
+            print("AI stats skipped:", res.status_code, res.text)
     except requests.RequestException as e:
         print("AI stats skipped:", e)
 
@@ -62,6 +64,7 @@ def on_shot_end(shot):
 
 tracker, control, stamp = ShotTracker(on_shot_end=on_shot_end), Path("control.json"), 0
 tracker.save()
+count, started = 0, time.time()
 
 while cap.grab():
     i += 1
@@ -83,9 +86,10 @@ while cap.grab():
     r = model(frame, imgsz=960, conf=0.35, verbose=False)[0]
     dets = [{"class": model.names[int(k)], "bbox": b, "conf": c}
             for b, c, k in zip(r.boxes.xyxyn.tolist(), r.boxes.conf.tolist(), r.boxes.cls.tolist())]
+    snap = jpg(frame)   # encode once, reuse for both
     if not tracker.shot and not tracker.fast:
-        frames["before"] = jpg(frame)   # last frame at rest
-    frames["after"] = jpg(frame)
+        frames["before"] = snap   # last frame at rest
+    frames["after"] = snap
     for e in tracker.update(dets, t):
         print(e)
     view = cv2.resize(r.plot(line_width=2, conf=False), (960, 540))
@@ -94,6 +98,10 @@ while cap.grab():
         os.replace("latest.tmp", "latest.jpg")   # picture shown on the dashboard
     except PermissionError:
         pass   # file busy, the next frame will update it
+    count += 1
+    if count % 50 == 0:
+        print(f"{50 / (time.time() - started):.1f} frames/s on {r.boxes.data.device}")
+        started = time.time()
 
 tracker.save()
 pool.shutdown(wait=True)

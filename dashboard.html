@@ -67,7 +67,7 @@ async function refresh() {
   setTimeout(refresh, 700);
 }
 refresh();
-setInterval(() => { $("frame").src = "/frame.jpg?t=" + Date.now(); }, 400);
-</script>
+const next = () => setTimeout(() => { $("frame").src = "/frame.jpg?t=" + Date.now(); }, 80);
+$("frame").onload = $("frame").onerror = next; next();</script>
 </body>
 </html>

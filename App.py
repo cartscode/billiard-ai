@@ -1,3 +1,4 @@
+import os
 import json
 import subprocess
 import sys
@@ -10,7 +11,12 @@ app = Flask(__name__)
 app.register_blueprint(ai_stats_bp)
 tracker = None   # the running run_tracker.py process
 
-
+env_file = ROOT / ".env"
+if env_file.exists():
+    for line in env_file.read_text(encoding="utf-8-sig").splitlines():
+        key, _, value = line.partition("=")
+        if key.strip() == "GEMINI_API_KEY":
+            os.environ["GEMINI_API_KEY"] = value.strip().strip("\"'")
 VIDEO_TYPES = (".mp4", ".mkv", ".mov", ".avi")
 
 

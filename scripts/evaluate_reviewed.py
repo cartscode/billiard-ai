@@ -27,7 +27,10 @@ def scores(matrix, ids):
                 f1=2 * matched / max(1, predicted + actual))
 
 
-def evaluate(weights, split, out, device, refined=False):
+def evaluate(weights, split, out, device, refined=False, *, active=False):
+    if active and not refined:
+        raise ValueError("Active-ball evaluation requires refined inference")
+    excluded = dict(labels=0, predictions=0)
     folder = DATA / ("valid" if split == "val" else "test")
     paths = sorted((folder / "images").glob("*.jpg"))
     assert len(paths) == (47 if split == "val" else 110)
@@ -54,6 +57,14 @@ def evaluate(weights, split, out, device, refined=False):
         rows = torch.tensor([list(map(float, s.split())) for s in label.read_text().splitlines()])
         before = cm.matrix.copy()
         boxes = result.boxes.cpu()
+        if active:
+            from in_play import in_play
+            # Each side uses only its own pocket boxes.
+            keep = in_play(torch.cat([boxes.cls[:, None], boxes.xywhn], dim=1).numpy())
+            truth = in_play(rows.numpy())
+            excluded["labels"] += int((~truth).sum())
+            excluded["predictions"] += int((~keep).sum())
+            boxes, rows = boxes[keep], rows[truth]
         cm.process_batch(dict(cls=boxes.cls, conf=boxes.conf, bboxes=boxes.xyxyn),
                          dict(cls=rows[:, 0], bboxes=xywh2xyxy(rows[:, 1:])),
                          conf=confidence, iou_thres=0.5)
@@ -80,6 +91,8 @@ def evaluate(weights, split, out, device, refined=False):
         values.update(sizes=SIZES, stripe_sha256=hashlib.sha256(STRIPE.read_bytes()).hexdigest())
     else:
         values.update(map50=float(metrics.box.map50), map50_95=float(metrics.box.map))
+    if active:
+        values.update(scope="centers outside pocket ellipses", excluded=excluded)
     (out / "metrics.json").write_text(json.dumps(values, indent=2))
     print(out.name, values["all"], "swaps", values["one_as_nine"], values["nine_as_one"], flush=True)
 
@@ -88,10 +101,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("weights", type=Path, nargs="?")
     parser.add_argument("--refined", action="store_true", help="Use two scales and the bundled stripe classifier")
+    parser.add_argument("--active", action="store_true", help="Evaluate in-play balls separately with --refined")
     parser.add_argument("--split", choices=["val", "test", "both"], default="both")
     parser.add_argument("--out", type=Path, default=ROOT / "runs" / "comparison")
     args = parser.parse_args()
     settings.update({"sync": False})
+    if args.active and not args.refined:
+        parser.error("--active requires --refined")
     if not args.refined and not (args.weights and args.weights.is_file()):
         parser.error("Supply detector weights or use --refined")
     if args.refined and args.weights and not args.weights.is_file():
@@ -99,8 +115,10 @@ if __name__ == "__main__":
     for split in (("val", "test") if args.split == "both" else (args.split,)):
         if args.refined:
             role = "candidate" if args.weights else "refined"
+            if args.active:
+                role = "active_" + role
             evaluate(args.weights.resolve() if args.weights else REVIEWED, split, args.out.resolve() / f"{role}_{split}",
-                     0 if torch.cuda.is_available() else "cpu", refined=True)
+                     0 if torch.cuda.is_available() else "cpu", refined=True, active=args.active)
             continue
         for role, path in [("original", ROOT / "models" / "9ball.pt"), ("trained", args.weights)]:
             evaluate(path, split, args.out.resolve() / f"{role}_{split}", 0 if torch.cuda.is_available() else "cpu")

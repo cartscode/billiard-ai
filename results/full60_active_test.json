@@ -1,0 +1,312 @@
+{
+  "weights": "9ball-full60.pt",
+  "sha256": "60badfd3599d908c60cd05030936d492fd77a37118bbd009e94df195787abcbc",
+  "split": "test",
+  "frames": 110,
+  "confidence": 0.45,
+  "match_iou": 0.5,
+  "all": {
+    "correct": 1424,
+    "actual": 1438,
+    "predicted": 1424,
+    "precision": 1.0,
+    "recall": 0.9902642559109874,
+    "f1": 0.9951083158630328
+  },
+  "balls": {
+    "correct": 769,
+    "actual": 781,
+    "predicted": 769,
+    "precision": 1.0,
+    "recall": 0.9846350832266325,
+    "f1": 0.9922580645161291
+  },
+  "per_class": {
+    "1_ball": {
+      "correct": 33,
+      "actual": 34,
+      "predicted": 33,
+      "precision": 1.0,
+      "recall": 0.9705882352941176,
+      "f1": 0.9850746268656716
+    },
+    "2_ball": {
+      "correct": 50,
+      "actual": 51,
+      "predicted": 50,
+      "precision": 1.0,
+      "recall": 0.9803921568627451,
+      "f1": 0.9900990099009901
+    },
+    "3_ball": {
+      "correct": 68,
+      "actual": 69,
+      "predicted": 68,
+      "precision": 1.0,
+      "recall": 0.9855072463768116,
+      "f1": 0.9927007299270073
+    },
+    "4_ball": {
+      "correct": 65,
+      "actual": 67,
+      "predicted": 65,
+      "precision": 1.0,
+      "recall": 0.9701492537313433,
+      "f1": 0.9848484848484849
+    },
+    "5_ball": {
+      "correct": 86,
+      "actual": 88,
+      "predicted": 86,
+      "precision": 1.0,
+      "recall": 0.9772727272727273,
+      "f1": 0.9885057471264368
+    },
+    "6_ball": {
+      "correct": 58,
+      "actual": 61,
+      "predicted": 58,
+      "precision": 1.0,
+      "recall": 0.9508196721311475,
+      "f1": 0.9747899159663865
+    },
+    "7_ball": {
+      "correct": 94,
+      "actual": 95,
+      "predicted": 94,
+      "precision": 1.0,
+      "recall": 0.9894736842105263,
+      "f1": 0.9947089947089947
+    },
+    "8_ball": {
+      "correct": 101,
+      "actual": 102,
+      "predicted": 101,
+      "precision": 1.0,
+      "recall": 0.9901960784313726,
+      "f1": 0.9950738916256158
+    },
+    "9_ball": {
+      "correct": 106,
+      "actual": 106,
+      "predicted": 106,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "cue_ball": {
+      "correct": 108,
+      "actual": 108,
+      "predicted": 108,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "pocket": {
+      "correct": 655,
+      "actual": 657,
+      "predicted": 655,
+      "precision": 1.0,
+      "recall": 0.9969558599695586,
+      "f1": 0.9984756097560976
+    }
+  },
+  "one_as_nine": 0,
+  "nine_as_one": 0,
+  "unmatched_predictions": 0,
+  "misses": 14,
+  "order": [
+    "1_ball",
+    "2_ball",
+    "3_ball",
+    "4_ball",
+    "5_ball",
+    "6_ball",
+    "7_ball",
+    "8_ball",
+    "9_ball",
+    "cue_ball",
+    "pocket",
+    "background"
+  ],
+  "predicted_by_true": [
+    [
+      33,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      50,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      68,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      65,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      86,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      58,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      94,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      101,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      106,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      108,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      655,
+      0
+    ],
+    [
+      1,
+      1,
+      1,
+      2,
+      2,
+      3,
+      1,
+      1,
+      0,
+      0,
+      2,
+      0
+    ]
+  ],
+  "sizes": [
+    960,
+    1280
+  ],
+  "stripe_sha256": "04c4ef6619e94c5c01310d2bcf1cf1769679355f897d903e9b788e421e215f12",
+  "scope": "centers outside pocket ellipses",
+  "excluded": {
+    "labels": 40,
+    "predictions": 21
+  }
+}

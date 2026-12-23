@@ -8,9 +8,17 @@ from ultralytics.engine.results import Results
 
 from scripts.detector import Detector, select
 from scripts.yellow import crop
+from scripts.in_play import in_play
 
 
 class DetectionTests(unittest.TestCase):
+    def test_pocket_center_rule(self):
+        rows = [[10, .5, .5, .10, .20], [3, .51, .51, .02, .03],
+                [4, .54, .58, .02, .03], [5, .56, .5, .02, .03]]
+        self.assertEqual(in_play(rows).tolist(), [True, False, True, True])
+        self.assertTrue(in_play(rows[1:]).all())
+        self.assertEqual(in_play([]).tolist(), [])
+
     @patch("scripts.detector.YOLO")
     def test_candidate_can_use_stripe_classifier_without_replacing_defaults(self, _):
         legacy = Detector("models/9ball.pt", device="cpu")

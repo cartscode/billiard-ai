@@ -13,6 +13,7 @@ else:
 
 ROOT = Path(__file__).resolve().parents[1]
 REVIEWED = ROOT / "models/9ball-full60.pt"
+RACKS = ROOT / "models/9ball-racks.pt"
 EARLY = ROOT / "models/9ball-reviewed.pt"
 STRIPE = ROOT / "models/yellow.pt"
 SIZES = (960, 1280)
@@ -46,7 +47,7 @@ class Detector:
         self.names = self.model.names
         self.stripe = None
         if use_stripe is None:
-            use_stripe = path.resolve() in (REVIEWED.resolve(), EARLY.resolve())
+            use_stripe = path.resolve() in (REVIEWED.resolve(), EARLY.resolve(), RACKS.resolve())
         if use_stripe:
             self.stripe = network()
             self.stripe.load_state_dict(torch.load(STRIPE, weights_only=True, map_location="cpu"))

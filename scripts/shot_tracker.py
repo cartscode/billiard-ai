@@ -160,17 +160,10 @@ class ShotTracker:
             if name not in found and all(math.dist(pos, v[0]) >= 0.009 for v in found.values()):
                 found[name] = (pos, score, name)
 
-        free = dict(best)
-        for name, tr in self.tracks.items():
-            if name in ("1_ball", "9_ball"):
-                continue
-            near = [(math.dist(tr.pos, c), k) for k, (c, _) in free.items()
-                    if (k == CUE) == (name == CUE)]
-            if near and min(near)[0] < 0.012:
-                found[name] = free.pop(min(near)[1]) + (min(near)[1],)
-        for k, (c, conf) in free.items():
-            if k not in found:
-                found[k] = (c, conf, k)
+        # At the break a different ball can cross a track's previous position.
+        # Reserve every observed non-yellow identity before updating positions.
+        for k, (c, conf) in best.items():
+            found[k] = (c, conf, k)
 
         for name, (c, conf, label) in found.items():
             tr = self.tracks.setdefault(name, Track())

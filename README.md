@@ -1,5 +1,20 @@
 # 9-ball AI on Windows
 
+## Rack and break trial
+
+[Read the trial results and limitations](results/racks.md). The new detector is opt-in. For a single image or a replay, activate the project environment first and use the commands below. Add `--cpu` for a CPU-only check. In the standalone ZIP the rack checkpoint is already selected.
+
+```powershell
+python predict.py frame.jpg --weights models/9ball-racks.pt
+python scripts/replay_active.py match.mp4 --weights models/9ball-racks.pt --out runs/replay --start 2700 --frames 3600 --stride 4
+```
+
+The replay filters balls centered inside predicted pocket ellipses. It writes detections and provisional shot events. The tracker now reserves non-yellow ball identities during crossings. Check the pot log against the video before using it for scoring.
+
+[Training notes](results/video-training.md) cover the two additional fine-tuning stages.
+
+## Dashboard model
+
 This branch is based on Carter’s commit `978def8`. The dashboard and webcam use epoch 28 of the completed 60-epoch run in `models/9ball-full60.pt` and the stripe classifier in `models/yellow.pt`. The earlier detector remains in `models/9ball-reviewed.pt` and Carter’s original in `models/9ball.pt`. See [results and limitations](results/README.md) for the comparison.
 
 ## Start here

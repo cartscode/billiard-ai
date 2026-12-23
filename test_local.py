@@ -37,6 +37,14 @@ class TrackerTests(unittest.TestCase):
         self.tracker.update([ball("2_ball", .5), ball("2_ball", .4, .6)], .1)
         self.assertAlmostEqual(self.tracker.tracks["2_ball"].pos[0], .5)
 
+    def test_crossing_tracks_do_not_steal_detections(self):
+        self.tracker.update([ball("6_ball", .4), ball("5_ball", .38)], .1)
+        self.tracker.update([ball("5_ball", .401), ball("6_ball", .44)], .2)
+        for name, x in [("5_ball", .401), ("6_ball", .44)]:
+            track = self.tracker.tracks[name]
+            self.assertAlmostEqual(track.pos[0], x)
+            self.assertEqual(track.missed, 0)
+
 
 class DataTests(unittest.TestCase):
     def test_prepare_preserves_existing_data(self):

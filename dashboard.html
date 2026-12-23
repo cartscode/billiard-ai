@@ -84,8 +84,13 @@ async function refresh() {
   setTimeout(refresh, 700);
 }
 refresh();
-$("frame").onload = () => { $("frame").hidden = false; $("empty").hidden = true; };
-setInterval(() => { if (!$("start").disabled) $("frame").src = "/frame.jpg?t=" + Date.now(); }, 400);
+const next = () => setTimeout(() => {
+  if ($("start").disabled) return next();
+  $("frame").src = "/frame.jpg?t=" + Date.now();
+}, 50);
+$("frame").onload = () => { $("frame").hidden = false; $("empty").hidden = true; next(); };
+$("frame").onerror = next;
+next();
 </script>
 </body>
 </html>

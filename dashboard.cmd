@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-set BILLIARD_ENABLE_GEMINI=0
+set BILLIARD_ENABLE_GEMINI=1
 set YOLO_OFFLINE=true
 set YOLO_AUTOINSTALL=false
 set YOLO_CONFIG_DIR=%CD%\.local

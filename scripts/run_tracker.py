@@ -65,6 +65,7 @@ def on_shot_end(shot):
 
 tracker, control, stamp = ShotTracker(on_shot_end=on_shot_end if cloud else None), Path("control.json"), 0
 tracker.save()
+clock = float("-inf")   # maps video time to real time
 
 while cap.grab():
     i += 1
@@ -98,6 +99,8 @@ while cap.grab():
         os.replace("latest.tmp", "latest.jpg")   # picture shown on the dashboard
     except PermissionError:
         pass   # file busy, the next frame will update it
+    clock = max(clock, time.perf_counter() - t)   # don't rush to catch up after a slow frame
+    time.sleep(max(0, clock + t - time.perf_counter()))
 
 cap.release()
 tracker.save()

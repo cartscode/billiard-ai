@@ -20,11 +20,12 @@ def detector_status():
     missing = [name for name in ("cv2", "torch", "ultralytics", "requests") if find_spec(name) is None]
     if missing:
         return "Detector setup pending. Missing packages: " + ", ".join(missing)
-    reviewed = ROOT / "models/9ball-reviewed.pt"
+    reviewed = ROOT / "models/9ball-full60.pt"
     weights = ROOT / (os.getenv("BILLIARD_WEIGHTS") or reviewed)
     if not weights.is_file():
         return "Detector weights missing."
-    if weights.resolve() == reviewed.resolve() and not (ROOT / "models/yellow.pt").is_file():
+    paired = (reviewed.resolve(), (ROOT / "models/9ball-reviewed.pt").resolve())
+    if weights.resolve() in paired and not (ROOT / "models/yellow.pt").is_file():
         return "Yellow-ball classifier missing."
     return ""
 

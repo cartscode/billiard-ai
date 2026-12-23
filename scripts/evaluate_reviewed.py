@@ -32,7 +32,7 @@ def evaluate(weights, split, out, device, refined=False):
     paths = sorted((folder / "images").glob("*.jpg"))
     assert len(paths) == (47 if split == "val" else 110)
     if refined:
-        detector = Detector(weights, device)
+        detector = Detector(weights, device, use_stripe=True)
         confidence = CONF
     else:
         model = YOLO(str(weights))
@@ -87,17 +87,19 @@ def evaluate(weights, split, out, device, refined=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("weights", type=Path, nargs="?")
-    parser.add_argument("--refined", action="store_true", help="Evaluate the bundled two-stage detector")
+    parser.add_argument("--refined", action="store_true", help="Use two scales and the bundled stripe classifier")
+    parser.add_argument("--split", choices=["val", "test", "both"], default="both")
     parser.add_argument("--out", type=Path, default=ROOT / "runs" / "comparison")
     args = parser.parse_args()
     settings.update({"sync": False})
     if not args.refined and not (args.weights and args.weights.is_file()):
         parser.error("Supply detector weights or use --refined")
-    if args.refined and args.weights:
-        parser.error("--refined uses the bundled detector and classifier")
-    for split in ("val", "test"):
+    if args.refined and args.weights and not args.weights.is_file():
+        parser.error("Candidate weights do not exist")
+    for split in (("val", "test") if args.split == "both" else (args.split,)):
         if args.refined:
-            evaluate(REVIEWED, split, args.out.resolve() / f"refined_{split}",
+            role = "candidate" if args.weights else "refined"
+            evaluate(args.weights.resolve() if args.weights else REVIEWED, split, args.out.resolve() / f"{role}_{split}",
                      0 if torch.cuda.is_available() else "cpu", refined=True)
             continue
         for role, path in [("original", ROOT / "models" / "9ball.pt"), ("trained", args.weights)]:

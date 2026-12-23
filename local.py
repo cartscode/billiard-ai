@@ -66,6 +66,9 @@ def main():
     parser.add_argument("--name", help="Run output folder under runs/")
     parser.add_argument("--imgsz", type=int, default=960)
     parser.add_argument("--epochs", type=int, default=60)
+    parser.add_argument("--patience", type=int, default=15,
+                        help="Stop after this many epochs without improvement. Use 0 for the full run.")
+    parser.add_argument("--cache-ram", action="store_true", help="Cache decoded training images in RAM")
     parser.add_argument("--batch", type=int, default=2)
     args = parser.parse_args()
     if args.action == "prepare":
@@ -102,9 +105,12 @@ def main():
     params = dict(data=str(config), imgsz=args.imgsz, device=device, batch=args.batch,
                   workers=0, project=str(ROOT / "runs"), name=args.name or args.action)
     if args.action == "train":
+        if args.patience < 0 or args.epochs < 1:
+            parser.error("Expected nonnegative patience and at least one epoch.")
         if device == "cpu":
             parser.error("CUDA unavailable. Check the PyTorch installation before training.")
-        model.train(**params, epochs=args.epochs, patience=15, seed=42, amp=True,
+        model.train(**params, epochs=args.epochs, patience=args.patience, seed=42, amp=True,
+                    cache="ram" if args.cache_ram else False,
                     freeze=10, optimizer="AdamW", lr0=0.0003, lrf=0.1, cos_lr=True,
                     warmup_epochs=1.0, warmup_bias_lr=0.001, nbs=16,
                     hsv_h=0.0, hsv_s=0.15, hsv_v=0.15, mosaic=0.0, close_mosaic=0,

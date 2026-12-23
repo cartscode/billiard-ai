@@ -1,6 +1,6 @@
 """Small offline checks for the packaged inference path."""
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import numpy as np
 import torch
@@ -11,6 +11,13 @@ from scripts.yellow import crop
 
 
 class DetectionTests(unittest.TestCase):
+    @patch("scripts.detector.YOLO")
+    def test_candidate_can_use_stripe_classifier_without_replacing_defaults(self, _):
+        legacy = Detector("models/9ball.pt", device="cpu")
+        self.assertIsNone(legacy.stripe)
+        candidate = Detector("models/9ball.pt", device="cpu", use_stripe=True)
+        self.assertFalse(candidate.stripe.training)
+
     def test_merge_by_position_and_id(self):
         a = [5, 5, 25, 25, .9, 0]
         b = [25, 5, 45, 25, .8, 8]

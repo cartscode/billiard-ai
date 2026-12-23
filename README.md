@@ -1,6 +1,6 @@
 # 9-ball AI on Windows
 
-This branch is based on Carter’s commit `978def8`. The dashboard and webcam use the fine-tuned YOLO26s detector in `models/9ball-reviewed.pt` and the stripe classifier in `models/yellow.pt`. Carter’s original detector remains in `models/9ball.pt`. See [results and limitations](results/README.md) for the comparison.
+This branch is based on Carter’s commit `978def8`. The dashboard and webcam use epoch 28 of the completed 60-epoch run in `models/9ball-full60.pt` and the stripe classifier in `models/yellow.pt`. The earlier detector remains in `models/9ball-reviewed.pt` and Carter’s original in `models/9ball.pt`. See [results and limitations](results/README.md) for the comparison.
 
 ## Start here
 
@@ -43,6 +43,19 @@ After selecting the checkpoint on validation, compare both models on the same re
 
 Open [the model comparison](runs/comparison/index.html) to review performance on each class and links to the individual errors.
 
+### Run the full 60 epochs
+
+Use a new output folder to keep the early-stopped run intact. Setting patience to zero disables early stopping. The optional RAM cache speeds up image loading and can introduce small differences between runs.
+
+```powershell
+.\.venv\Scripts\python.exe local.py train --reviewed --batch 4 --epochs 60 --patience 0 --cache-ram --name rafael_full60
+foreach ($checkpoint in 'best', 'last') {
+    .\.venv\Scripts\python.exe scripts/evaluate_reviewed.py "runs/rafael_full60/weights/$checkpoint.pt" --refined --split val --out "runs/rafael_full60/$checkpoint"
+}
+```
+
+Compare both checkpoints with the current dashboard on validation first. Check yellow-ball swaps, ball F1 and per-class counts. Use `--split test` on the selected checkpoint for a final measurement. Evaluation leaves the dashboard weights unchanged.
+
 ## Train and evaluate the yellow-ball classifier
 
 Run these commands from the repository root. The first trains a new classifier in `runs`. The second evaluates the shipped pair of weights and writes separate JSON metrics and error lists for validation and test in `runs/comparison/refined_*`.
@@ -53,7 +66,7 @@ Run these commands from the repository root. The first trains a new classifier i
 .\.venv\Scripts\python.exe -m unittest -v test_local test_detector
 ```
 
-To evaluate your own pair in a separate checkout, place the selected YOLO checkpoint at `models/9ball-reviewed.pt` and the trained classifier at `models/yellow.pt`. Keep the original pair for comparison. Setting `BILLIARD_WEIGHTS` to another detector path selects single-scale inference and bypasses the stripe classifier. For example, set `$env:BILLIARD_WEIGHTS = "models/9ball.pt"` to use Carter’s model. Run `Remove-Item Env:BILLIARD_WEIGHTS` to restore the default in that PowerShell session.
+To evaluate another YOLO checkpoint with the bundled classifier, pass its path with `--refined` and a separate `--out` folder. To try a new stripe classifier, use a separate checkout and place the classifier at `models/yellow.pt`. In the dashboard, set `$env:BILLIARD_WEIGHTS = "models/9ball-reviewed.pt"` for the earlier model with stripe correction. Other paths, including `models/9ball.pt`, select single-scale inference without stripe correction. Run `Remove-Item Env:BILLIARD_WEIGHTS` to restore the default in that PowerShell session.
 
 ## Video dashboard
 

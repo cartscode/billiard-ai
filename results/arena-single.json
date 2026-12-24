@@ -1,0 +1,12 @@
+{
+  "frames": 167,
+  "labeled_aim": 56,
+  "suggestions": 30,
+  "correct_player": 29,
+  "wrong_player": 0,
+  "false_alarm": 1,
+  "missed": 27,
+  "correct_idle": 110,
+  "precision": 0.9666666666666667,
+  "recall": 0.5178571428571429
+}

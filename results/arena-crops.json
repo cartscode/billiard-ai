@@ -1,0 +1,171 @@
+{
+  "base_sha256": "9b09cc8bf347f0fc8a5f7657480587f25db09b34bf33b0652110fb03a8ad4fef",
+  "labels_sha256": "d750cb0c64b39f65e84173de6592d2590c17218e1d22dde5b8bfa52fb1b2ce5b",
+  "split_sizes": {
+    "train": 560,
+    "val": 177,
+    "test": 334
+  },
+  "kit": {
+    "view": "combined",
+    "reg": 0.1,
+    "rbf": false,
+    "balance": false,
+    "train": {
+      "samples": 560,
+      "correct": 551,
+      "classes": [
+        "other",
+        "lime",
+        "yellow"
+      ],
+      "accuracy": 0.9839285612106323,
+      "matrix_true_by_pred": [
+        [
+          64,
+          1,
+          1
+        ],
+        [
+          0,
+          242,
+          3
+        ],
+        [
+          2,
+          2,
+          245
+        ]
+      ],
+      "accepted": 518,
+      "correct_accepted": 516
+    },
+    "val": {
+      "samples": 177,
+      "correct": 171,
+      "classes": [
+        "other",
+        "lime",
+        "yellow"
+      ],
+      "accuracy": 0.9661017060279846,
+      "matrix_true_by_pred": [
+        [
+          13,
+          1,
+          1
+        ],
+        [
+          1,
+          77,
+          3
+        ],
+        [
+          0,
+          0,
+          81
+        ]
+      ],
+      "accepted": 138,
+      "correct_accepted": 138
+    },
+    "test": {
+      "samples": 334,
+      "correct": 313,
+      "classes": [
+        "other",
+        "lime",
+        "yellow"
+      ],
+      "accuracy": 0.9371257424354553,
+      "matrix_true_by_pred": [
+        [
+          20,
+          0,
+          3
+        ],
+        [
+          8,
+          138,
+          6
+        ],
+        [
+          3,
+          1,
+          155
+        ]
+      ],
+      "accepted": 254,
+      "correct_accepted": 252
+    }
+  },
+  "aim": {
+    "view": "position",
+    "reg": 0.01,
+    "rbf": false,
+    "balance": true,
+    "train": {
+      "samples": 560,
+      "correct": 501,
+      "classes": [
+        "other",
+        "aiming"
+      ],
+      "accuracy": 0.8946428298950195,
+      "matrix_true_by_pred": [
+        [
+          434,
+          48
+        ],
+        [
+          11,
+          67
+        ]
+      ],
+      "accepted": 376,
+      "correct_accepted": 345
+    },
+    "val": {
+      "samples": 177,
+      "correct": 172,
+      "classes": [
+        "other",
+        "aiming"
+      ],
+      "accuracy": 0.9717513918876648,
+      "matrix_true_by_pred": [
+        [
+          146,
+          4
+        ],
+        [
+          1,
+          26
+        ]
+      ],
+      "accepted": 139,
+      "correct_accepted": 138
+    },
+    "test": {
+      "samples": 334,
+      "correct": 301,
+      "classes": [
+        "other",
+        "aiming"
+      ],
+      "accuracy": 0.901197612285614,
+      "matrix_true_by_pred": [
+        [
+          255,
+          23
+        ],
+        [
+          10,
+          46
+        ]
+      ],
+      "accepted": 256,
+      "correct_accepted": 242
+    }
+  }
+}

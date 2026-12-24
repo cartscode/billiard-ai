@@ -1,0 +1,32 @@
+{
+  "policy": {
+    "jersey": 0.6,
+    "stance": 0.65
+  },
+  "val": {
+    "frames": 83,
+    "labeled_aim": 27,
+    "suggestions": 24,
+    "correct_player": 23,
+    "wrong_player": 0,
+    "false_alarm": 1,
+    "missed": 4,
+    "correct_idle": 55,
+    "precision": 0.9583333333333334,
+    "recall": 0.8518518518518519,
+    "f1": 0.9019607843137255
+  },
+  "test": {
+    "frames": 167,
+    "labeled_aim": 56,
+    "suggestions": 38,
+    "correct_player": 34,
+    "wrong_player": 0,
+    "false_alarm": 4,
+    "missed": 22,
+    "correct_idle": 107,
+    "precision": 0.8947368421052632,
+    "recall": 0.6071428571428571,
+    "f1": 0.723404255319149
+  }
+}

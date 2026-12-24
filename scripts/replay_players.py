@@ -32,9 +32,24 @@ def render(frame, detections, seconds, who):
 
 
 def run(args):
-    model = ArenaPlayers(args.weights, args.base, "cpu" if args.cpu else None)
-    tracker = PlayerTracks()
     policy = json.loads(args.policy.read_text())["policy"] if not args.single else None
+    device = "cpu" if args.cpu else None
+    original = None
+    if policy and "crop_weight" in policy:
+        from stance_players import StancePlayers, blend
+        import torch
+        torch.set_num_threads(4)
+        crop_weight = policy.pop("crop_weight")
+        model = StancePlayers(args.weights, args.base, device, args.stance_model,
+                              args.crop_model if crop_weight else None)
+        if "detector_weight" in policy:
+            from fuse_players import fuse
+            detector_weight = policy.pop("detector_weight")
+            original = ArenaPlayers(args.weights, args.base, device)
+    else:
+        crop_weight = None
+        model = ArenaPlayers(args.weights, args.base, device)
+    tracker = PlayerTracks()
     video = cv2.VideoCapture(str(args.video))
     fps = video.get(cv2.CAP_PROP_FPS)
     start,stop = round(fps*args.start),round(fps*(args.start+args.seconds))
@@ -59,6 +74,10 @@ def run(args):
                 if not ok:
                     raise IOError(i)
                 people=model.predict(frame)
+                if crop_weight:
+                    people=blend(people,crop_weight)
+                if original is not None:
+                    people=fuse(original.predict(frame), people, detector_weight)
                 if args.single:
                     who=pick_shooter(people)
                 else:
@@ -82,6 +101,8 @@ if __name__=="__main__":
     p.add_argument("--stride",type=int,default=10)
     p.add_argument("--weights",type=Path,default=ROOT/"models/arena-players.pt")
     p.add_argument("--base",type=Path,default=ROOT/"yolo26n.pt")
+    p.add_argument("--stance-model",type=Path,default=ROOT/"models/arena-stance.pt")
+    p.add_argument("--crop-model",type=Path,default=ROOT/"models/arena-crops.pt")
     p.add_argument("--cpu",action="store_true")
     p.add_argument("--policy",type=Path,default=ROOT/"results/arena-tracking.json")
     p.add_argument("--single",action="store_true",help="Use the stricter single-frame baseline")

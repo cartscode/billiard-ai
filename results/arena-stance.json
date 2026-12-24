@@ -1,0 +1,384 @@
+{
+  "policy": {
+    "jersey": 0.5,
+    "stance": 0.75,
+    "crop_weight": 0,
+    "detector_weight": 0.75
+  },
+  "val": {
+    "frames": 83,
+    "labeled_aim": 27,
+    "suggestions": 27,
+    "correct_player": 25,
+    "wrong_player": 0,
+    "false_alarm": 2,
+    "missed": 2,
+    "correct_idle": 54,
+    "precision": 0.9259259259259259,
+    "recall": 0.9259259259259259,
+    "f1": 0.9259259259259259
+  },
+  "test": {
+    "frames": 167,
+    "labeled_aim": 56,
+    "suggestions": 40,
+    "correct_player": 38,
+    "wrong_player": 0,
+    "false_alarm": 2,
+    "missed": 18,
+    "correct_idle": 109,
+    "precision": 0.95,
+    "recall": 0.6785714285714286,
+    "f1": 0.7916666666666666
+  },
+  "validation_trials": [
+    {
+      "policy": {
+        "jersey": 0.9,
+        "stance": 0.7,
+        "crop_weight": 0
+      },
+      "val": {
+        "frames": 83,
+        "labeled_aim": 27,
+        "suggestions": 19,
+        "correct_player": 18,
+        "wrong_player": 0,
+        "false_alarm": 1,
+        "missed": 9,
+        "correct_idle": 55,
+        "precision": 0.9473684210526315,
+        "recall": 0.6666666666666666,
+        "f1": 0.782608695652174
+      }
+    },
+    {
+      "policy": {
+        "jersey": 0.9,
+        "stance": 0.5,
+        "crop_weight": 0.25
+      },
+      "val": {
+        "frames": 83,
+        "labeled_aim": 27,
+        "suggestions": 20,
+        "correct_player": 18,
+        "wrong_player": 0,
+        "false_alarm": 2,
+        "missed": 9,
+        "correct_idle": 54,
+        "precision": 0.9,
+        "recall": 0.6666666666666666,
+        "f1": 0.7659574468085106
+      }
+    },
+    {
+      "policy": {
+        "jersey": 0.5,
+        "stance": 0.65,
+        "crop_weight": 0.5
+      },
+      "val": {
+        "frames": 83,
+        "labeled_aim": 27,
+        "suggestions": 18,
+        "correct_player": 17,
+        "wrong_player": 0,
+        "false_alarm": 1,
+        "missed": 10,
+        "correct_idle": 55,
+        "precision": 0.9444444444444444,
+        "recall": 0.6296296296296297,
+        "f1": 0.7555555555555555
+      }
+    },
+    {
+      "policy": {
+        "jersey": 0.5,
+        "stance": 0.6,
+        "crop_weight": 0.75
+      },
+      "val": {
+        "frames": 83,
+        "labeled_aim": 27,
+        "suggestions": 16,
+        "correct_player": 15,
+        "wrong_player": 0,
+        "false_alarm": 1,
+        "missed": 12,
+        "correct_idle": 55,
+        "precision": 0.9375,
+        "recall": 0.5555555555555556,
+        "f1": 0.6976744186046512
+      }
+    },
+    {
+      "policy": {
+        "jersey": 0.5,
+        "stance": 0.85,
+        "crop_weight": 1
+      },
+      "val": {
+        "frames": 83,
+        "labeled_aim": 27,
+        "suggestions": 10,
+        "correct_player": 10,
+        "wrong_player": 0,
+        "false_alarm": 0,
+        "missed": 17,
+        "correct_idle": 56,
+        "precision": 1.0,
+        "recall": 0.37037037037037035,
+        "f1": 0.5405405405405406
+      }
+    },
+    {
+      "policy": {
+        "jersey": 0.7,
+        "stance": 0.7,
+        "crop_weight": 0,
+        "detector_weight": 0.25
+      },
+      "val": {
+        "frames": 83,
+        "labeled_aim": 27,
+        "suggestions": 24,
+        "correct_player": 23,
+        "wrong_player": 0,
+        "false_alarm": 1,
+        "missed": 4,
+        "correct_idle": 55,
+        "precision": 0.9583333333333334,
+        "recall": 0.8518518518518519,
+        "f1": 0.9019607843137255
+      }
+    },
+    {
+      "policy": {
+        "jersey": 0.7,
+        "stance": 0.7,
+        "crop_weight": 0,
+        "detector_weight": 0.5
+      },
+      "val": {
+        "frames": 83,
+        "labeled_aim": 27,
+        "suggestions": 25,
+        "correct_player": 24,
+        "wrong_player": 0,
+        "false_alarm": 1,
+        "missed": 3,
+        "correct_idle": 55,
+        "precision": 0.96,
+        "recall": 0.8888888888888888,
+        "f1": 0.9230769230769231
+      }
+    },
+    {
+      "policy": {
+        "jersey": 0.5,
+        "stance": 0.75,
+        "crop_weight": 0,
+        "detector_weight": 0.75
+      },
+      "val": {
+        "frames": 83,
+        "labeled_aim": 27,
+        "suggestions": 27,
+        "correct_player": 25,
+        "wrong_player": 0,
+        "false_alarm": 2,
+        "missed": 2,
+        "correct_idle": 54,
+        "precision": 0.9259259259259259,
+        "recall": 0.9259259259259259,
+        "f1": 0.9259259259259259
+      }
+    },
+    {
+      "policy": {
+        "jersey": 0.5,
+        "stance": 0.6,
+        "crop_weight": 0.5,
+        "detector_weight": 0.25
+      },
+      "val": {
+        "frames": 83,
+        "labeled_aim": 27,
+        "suggestions": 26,
+        "correct_player": 24,
+        "wrong_player": 0,
+        "false_alarm": 2,
+        "missed": 3,
+        "correct_idle": 54,
+        "precision": 0.9230769230769231,
+        "recall": 0.8888888888888888,
+        "f1": 0.9056603773584906
+      }
+    },
+    {
+      "policy": {
+        "jersey": 0.5,
+        "stance": 0.7,
+        "crop_weight": 0.5,
+        "detector_weight": 0.5
+      },
+      "val": {
+        "frames": 83,
+        "labeled_aim": 27,
+        "suggestions": 22,
+        "correct_player": 22,
+        "wrong_player": 0,
+        "false_alarm": 0,
+        "missed": 5,
+        "correct_idle": 56,
+        "precision": 1.0,
+        "recall": 0.8148148148148148,
+        "f1": 0.8979591836734694
+      }
+    },
+    {
+      "policy": {
+        "jersey": 0.5,
+        "stance": 0.6,
+        "crop_weight": 0.5,
+        "detector_weight": 0.75
+      },
+      "val": {
+        "frames": 83,
+        "labeled_aim": 27,
+        "suggestions": 25,
+        "correct_player": 23,
+        "wrong_player": 0,
+        "false_alarm": 2,
+        "missed": 4,
+        "correct_idle": 54,
+        "precision": 0.92,
+        "recall": 0.8518518518518519,
+        "f1": 0.8846153846153846
+      }
+    }
+  ],
+  "review": [
+    {
+      "frame": 131160,
+      "seconds": 2186.0,
+      "expected": "lime",
+      "prediction": null
+    },
+    {
+      "frame": 132600,
+      "seconds": 2210.0,
+      "expected": "yellow",
+      "prediction": null
+    },
+    {
+      "frame": 136920,
+      "seconds": 2282.0,
+      "expected": "yellow",
+      "prediction": null
+    },
+    {
+      "frame": 142320,
+      "seconds": 2372.0,
+      "expected": "yellow",
+      "prediction": null
+    },
+    {
+      "frame": 146640,
+      "seconds": 2444.0,
+      "expected": "yellow",
+      "prediction": null
+    },
+    {
+      "frame": 147000,
+      "seconds": 2450.0,
+      "expected": "yellow",
+      "prediction": null
+    },
+    {
+      "frame": 152760,
+      "seconds": 2546.0,
+      "expected": "yellow",
+      "prediction": null
+    },
+    {
+      "frame": 153480,
+      "seconds": 2558.0,
+      "expected": "lime",
+      "prediction": null
+    },
+    {
+      "frame": 156360,
+      "seconds": 2606.0,
+      "expected": null,
+      "prediction": "lime"
+    },
+    {
+      "frame": 157440,
+      "seconds": 2624.0,
+      "expected": "yellow",
+      "prediction": null
+    },
+    {
+      "frame": 161400,
+      "seconds": 2690.0,
+      "expected": "yellow",
+      "prediction": null
+    },
+    {
+      "frame": 167520,
+      "seconds": 2792.0,
+      "expected": "lime",
+      "prediction": null
+    },
+    {
+      "frame": 167880,
+      "seconds": 2798.0,
+      "expected": "lime",
+      "prediction": null
+    },
+    {
+      "frame": 168240,
+      "seconds": 2804.0,
+      "expected": "lime",
+      "prediction": null
+    },
+    {
+      "frame": 170400,
+      "seconds": 2840.0,
+      "expected": "lime",
+      "prediction": null
+    },
+    {
+      "frame": 171480,
+      "seconds": 2858.0,
+      "expected": "lime",
+      "prediction": null
+    },
+    {
+      "frame": 173640,
+      "seconds": 2894.0,
+      "expected": "yellow",
+      "prediction": null
+    },
+    {
+      "frame": 175800,
+      "seconds": 2930.0,
+      "expected": "lime",
+      "prediction": null
+    },
+    {
+      "frame": 179760,
+      "seconds": 2996.0,
+      "expected": null,
+      "prediction": "lime"
+    },
+    {
+      "frame": 183000,
+      "seconds": 3050.0,
+      "expected": "lime",
+      "prediction": null
+    }
+  ]
+}

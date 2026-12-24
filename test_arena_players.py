@@ -8,6 +8,37 @@ def person(x=10,kit=(.05,.90,.05),aim=.8):
 
 
 class PlayerTests(unittest.TestCase):
+    def test_one_to_one_stance_matching(self):
+        from scripts.fuse_players import fuse
+        old = [person(10, aim=.2), person(30, aim=.3), person(300)]
+        result = fuse(old, [person(11, aim=1)], .75)
+        self.assertAlmostEqual(result[0]["aim"], .8)
+        self.assertEqual(result[1:], old[1:])
+        self.assertEqual(old[0]["aim"], .2)
+        self.assertEqual(fuse([], [person()], .75), [])
+
+    def test_stance_weights_and_order(self):
+        from scripts.stance_players import blend
+        from scripts.calibrate_stance import tracked
+        row = dict(person(aim=.9), crop_aim=.1)
+        result = blend([row], .25)[0]
+        self.assertAlmostEqual(result["aim"], .7)
+        self.assertEqual(row["aim"], .9)
+        records = [dict(window=[[row]]*6, target="lime"), dict(window=[[]]*6, target=None)]
+        first, second = tracked(records, .25)
+        self.assertEqual(suggest(first[0], .6, .6)[1], "lime")
+        self.assertEqual(second, ([], None))
+
+    def test_benchmark_requires_exact_windows(self):
+        from scripts.calibrate_stance import check
+        row = dict(frame=98760, split="val", window=[[]]*6, target=None)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            check([row, row])
+        with self.assertRaisesRegex(ValueError, "Missing"):
+            check([row])
+        with self.assertRaisesRegex(ValueError, "Incorrect"):
+            check([dict(row, window=[[]]*5)])
+
     def test_same_kit_nested_box(self):
         small=dict(person(),box=[15,32,60,90])
         self.assertEqual(clean([small,person()]),[person()])

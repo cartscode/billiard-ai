@@ -8,13 +8,17 @@ import torch
 from arena_players import ROOT, ArenaPlayers
 
 
-def collect(video, out, weights):
+def collect(video, out, weights, stance_model=None, crop_model=None):
     cv2.setNumThreads(2)
     torch.set_num_threads(4)
     with Path(__file__).with_name("arena_labels.csv").open() as labels:
         rows = [r for r in csv.DictReader(labels) if r["split"] in ("val","test")]
     targets = {int(r["frame"]):r["kit"] for r in rows if r["aiming"]=="1"}
-    model = ArenaPlayers(weights)
+    if stance_model:
+        from stance_players import StancePlayers
+        model = StancePlayers(weights, detector=stance_model, crops=crop_model)
+    else:
+        model = ArenaPlayers(weights)
     cap = cv2.VideoCapture(str(video),cv2.CAP_FFMPEG,[cv2.CAP_PROP_N_THREADS,5])
     if not cap.isOpened() or cap.get(7)!=191777 or abs(cap.get(5)-60)>.01:
         raise ValueError("Use the original 60 fps Sharks recording")
@@ -42,4 +46,6 @@ if __name__=="__main__":
     p.add_argument("video",type=Path)
     p.add_argument("out",type=Path)
     p.add_argument("--weights",type=Path,default=ROOT/"models/arena-players.pt")
+    p.add_argument("--stance-model",type=Path)
+    p.add_argument("--crop-model",type=Path,default=ROOT/"models/arena-crops.pt")
     collect(**vars(p.parse_args()))

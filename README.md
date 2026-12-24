@@ -1,8 +1,8 @@
 # 9-ball AI on Windows
 
-## Sharks Arena player trial
+## Sharks Arena player review v3
 
-The [player trial](results/arena-players.md) provides a separate replay tool for lime and yellow jerseys in the angled arena recording. It flags possible aiming poses for manual review. It leaves scores and the dashboard detector unchanged. Use the exact YOLO26n base identified in [the crop metrics](results/arena-crops.json) at the project root.
+The [v3 setup and evaluation guide](results/arena-paired.md) covers the separate replay tool for lime and yellow jerseys in the angled arena recording. It flags possible aiming poses for manual review and leaves scores and the dashboard detector unchanged. Keep the YOLO26n base identified in [the crop metrics](results/arena-crops.json) at the project root.
 
 ## Rack and break trial
 

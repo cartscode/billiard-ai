@@ -1,0 +1,1032 @@
+{
+  "policy": {
+    "jersey": 0.5,
+    "stance": 0.75,
+    "crop_weight": 0,
+    "detector_weight": 0.75,
+    "color_weight": 0,
+    "pair_strength": 1,
+    "min_light": 23.0
+  },
+  "baseline_val": {
+    "players": 162,
+    "correct": 156,
+    "wrong": 0,
+    "missed": 6,
+    "other": 15,
+    "other_as_player": 0,
+    "aim": {
+      "frames": 83,
+      "labeled_aim": 27,
+      "suggestions": 27,
+      "correct_player": 25,
+      "wrong_player": 0,
+      "false_alarm": 2,
+      "missed": 2,
+      "correct_idle": 54,
+      "precision": 0.9259259259259259,
+      "recall": 0.9259259259259259,
+      "f1": 0.9259259259259259
+    },
+    "aim_disagreements": [
+      {
+        "frame": 102360,
+        "seconds": 1706.0,
+        "expected": "lime",
+        "predicted": null
+      },
+      {
+        "frame": 111000,
+        "seconds": 1850.0,
+        "expected": null,
+        "predicted": "lime"
+      },
+      {
+        "frame": 112080,
+        "seconds": 1868.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 120000,
+        "seconds": 2000.0,
+        "expected": null,
+        "predicted": "lime"
+      }
+    ],
+    "identity_disagreements": [
+      {
+        "frame": 99480,
+        "seconds": 1658.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 102000,
+        "seconds": 1700.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 104160,
+        "seconds": 1736.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 104520,
+        "seconds": 1742.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 108480,
+        "seconds": 1808.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 108840,
+        "seconds": 1814.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      }
+    ]
+  },
+  "val": {
+    "players": 162,
+    "correct": 161,
+    "wrong": 0,
+    "missed": 1,
+    "other": 15,
+    "other_as_player": 0,
+    "aim": {
+      "frames": 83,
+      "labeled_aim": 27,
+      "suggestions": 27,
+      "correct_player": 25,
+      "wrong_player": 0,
+      "false_alarm": 2,
+      "missed": 2,
+      "correct_idle": 54,
+      "precision": 0.9259259259259259,
+      "recall": 0.9259259259259259,
+      "f1": 0.9259259259259259
+    },
+    "aim_disagreements": [
+      {
+        "frame": 102360,
+        "seconds": 1706.0,
+        "expected": "lime",
+        "predicted": null
+      },
+      {
+        "frame": 111000,
+        "seconds": 1850.0,
+        "expected": null,
+        "predicted": "lime"
+      },
+      {
+        "frame": 112080,
+        "seconds": 1868.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 120000,
+        "seconds": 2000.0,
+        "expected": null,
+        "predicted": "lime"
+      }
+    ],
+    "identity_disagreements": [
+      {
+        "frame": 99480,
+        "seconds": 1658.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      }
+    ]
+  },
+  "baseline_test": {
+    "players": 311,
+    "correct": 282,
+    "wrong": 1,
+    "missed": 28,
+    "other": 23,
+    "other_as_player": 0,
+    "aim": {
+      "frames": 167,
+      "labeled_aim": 56,
+      "suggestions": 40,
+      "correct_player": 38,
+      "wrong_player": 0,
+      "false_alarm": 2,
+      "missed": 18,
+      "correct_idle": 109,
+      "precision": 0.95,
+      "recall": 0.6785714285714286,
+      "f1": 0.7916666666666666
+    },
+    "aim_disagreements": [
+      {
+        "frame": 131160,
+        "seconds": 2186.0,
+        "expected": "lime",
+        "predicted": null
+      },
+      {
+        "frame": 132600,
+        "seconds": 2210.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 136920,
+        "seconds": 2282.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 142320,
+        "seconds": 2372.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 146640,
+        "seconds": 2444.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 147000,
+        "seconds": 2450.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 152760,
+        "seconds": 2546.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 153480,
+        "seconds": 2558.0,
+        "expected": "lime",
+        "predicted": null
+      },
+      {
+        "frame": 156360,
+        "seconds": 2606.0,
+        "expected": null,
+        "predicted": "lime"
+      },
+      {
+        "frame": 157440,
+        "seconds": 2624.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 161400,
+        "seconds": 2690.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 167520,
+        "seconds": 2792.0,
+        "expected": "lime",
+        "predicted": null
+      },
+      {
+        "frame": 167880,
+        "seconds": 2798.0,
+        "expected": "lime",
+        "predicted": null
+      },
+      {
+        "frame": 168240,
+        "seconds": 2804.0,
+        "expected": "lime",
+        "predicted": null
+      },
+      {
+        "frame": 170400,
+        "seconds": 2840.0,
+        "expected": "lime",
+        "predicted": null
+      },
+      {
+        "frame": 171480,
+        "seconds": 2858.0,
+        "expected": "lime",
+        "predicted": null
+      },
+      {
+        "frame": 173640,
+        "seconds": 2894.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 175800,
+        "seconds": 2930.0,
+        "expected": "lime",
+        "predicted": null
+      },
+      {
+        "frame": 179760,
+        "seconds": 2996.0,
+        "expected": null,
+        "predicted": "lime"
+      },
+      {
+        "frame": 183000,
+        "seconds": 3050.0,
+        "expected": "lime",
+        "predicted": null
+      }
+    ],
+    "identity_disagreements": [
+      {
+        "frame": 129720,
+        "seconds": 2162.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 130080,
+        "seconds": 2168.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 134040,
+        "seconds": 2234.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 135840,
+        "seconds": 2264.0,
+        "expected": "yellow",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 136920,
+        "seconds": 2282.0,
+        "expected": "yellow",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 142320,
+        "seconds": 2372.0,
+        "expected": "yellow",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 142680,
+        "seconds": 2378.0,
+        "expected": "yellow",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 148080,
+        "seconds": 2468.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 158880,
+        "seconds": 2648.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 159240,
+        "seconds": 2654.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 159600,
+        "seconds": 2660.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 159960,
+        "seconds": 2666.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 161400,
+        "seconds": 2690.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 161760,
+        "seconds": 2696.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 163200,
+        "seconds": 2720.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 163920,
+        "seconds": 2732.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 167520,
+        "seconds": 2792.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 170040,
+        "seconds": 2834.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 173280,
+        "seconds": 2888.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 175440,
+        "seconds": 2924.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 175800,
+        "seconds": 2930.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 176520,
+        "seconds": 2942.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 178320,
+        "seconds": 2972.0,
+        "expected": "lime",
+        "predicted": "other"
+      },
+      {
+        "frame": 179400,
+        "seconds": 2990.0,
+        "expected": "yellow",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 180480,
+        "seconds": 3008.0,
+        "expected": "lime",
+        "predicted": "other"
+      },
+      {
+        "frame": 180840,
+        "seconds": 3014.0,
+        "expected": "yellow",
+        "predicted": "other"
+      },
+      {
+        "frame": 181560,
+        "seconds": 3026.0,
+        "expected": "lime",
+        "predicted": "other"
+      },
+      {
+        "frame": 181560,
+        "seconds": 3026.0,
+        "expected": "yellow",
+        "predicted": "lime"
+      },
+      {
+        "frame": 183000,
+        "seconds": 3050.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      }
+    ]
+  },
+  "test": {
+    "players": 311,
+    "correct": 296,
+    "wrong": 1,
+    "missed": 14,
+    "other": 23,
+    "other_as_player": 0,
+    "aim": {
+      "frames": 167,
+      "labeled_aim": 56,
+      "suggestions": 43,
+      "correct_player": 41,
+      "wrong_player": 0,
+      "false_alarm": 2,
+      "missed": 15,
+      "correct_idle": 109,
+      "precision": 0.9534883720930233,
+      "recall": 0.7321428571428571,
+      "f1": 0.8282828282828283
+    },
+    "aim_disagreements": [
+      {
+        "frame": 131160,
+        "seconds": 2186.0,
+        "expected": "lime",
+        "predicted": null
+      },
+      {
+        "frame": 132600,
+        "seconds": 2210.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 136920,
+        "seconds": 2282.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 142320,
+        "seconds": 2372.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 146640,
+        "seconds": 2444.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 147000,
+        "seconds": 2450.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 152760,
+        "seconds": 2546.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 153480,
+        "seconds": 2558.0,
+        "expected": "lime",
+        "predicted": null
+      },
+      {
+        "frame": 156360,
+        "seconds": 2606.0,
+        "expected": null,
+        "predicted": "lime"
+      },
+      {
+        "frame": 157440,
+        "seconds": 2624.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 161400,
+        "seconds": 2690.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 167880,
+        "seconds": 2798.0,
+        "expected": "lime",
+        "predicted": null
+      },
+      {
+        "frame": 168240,
+        "seconds": 2804.0,
+        "expected": "lime",
+        "predicted": null
+      },
+      {
+        "frame": 170400,
+        "seconds": 2840.0,
+        "expected": "lime",
+        "predicted": null
+      },
+      {
+        "frame": 171480,
+        "seconds": 2858.0,
+        "expected": "lime",
+        "predicted": null
+      },
+      {
+        "frame": 173640,
+        "seconds": 2894.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 179760,
+        "seconds": 2996.0,
+        "expected": null,
+        "predicted": "lime"
+      }
+    ],
+    "identity_disagreements": [
+      {
+        "frame": 129720,
+        "seconds": 2162.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 130080,
+        "seconds": 2168.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 134040,
+        "seconds": 2234.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 136920,
+        "seconds": 2282.0,
+        "expected": "yellow",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 142320,
+        "seconds": 2372.0,
+        "expected": "yellow",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 142680,
+        "seconds": 2378.0,
+        "expected": "yellow",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 170040,
+        "seconds": 2834.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 175440,
+        "seconds": 2924.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 176520,
+        "seconds": 2942.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 178320,
+        "seconds": 2972.0,
+        "expected": "lime",
+        "predicted": "other"
+      },
+      {
+        "frame": 179400,
+        "seconds": 2990.0,
+        "expected": "yellow",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 180480,
+        "seconds": 3008.0,
+        "expected": "lime",
+        "predicted": "other"
+      },
+      {
+        "frame": 180840,
+        "seconds": 3014.0,
+        "expected": "yellow",
+        "predicted": "other"
+      },
+      {
+        "frame": 181560,
+        "seconds": 3026.0,
+        "expected": "lime",
+        "predicted": "other"
+      },
+      {
+        "frame": 181560,
+        "seconds": 3026.0,
+        "expected": "yellow",
+        "predicted": "lime"
+      }
+    ]
+  },
+  "without_guard": {
+    "players": 311,
+    "correct": 296,
+    "wrong": 1,
+    "missed": 14,
+    "other": 23,
+    "other_as_player": 1,
+    "aim": {
+      "frames": 167,
+      "labeled_aim": 56,
+      "suggestions": 43,
+      "correct_player": 41,
+      "wrong_player": 0,
+      "false_alarm": 2,
+      "missed": 15,
+      "correct_idle": 109,
+      "precision": 0.9534883720930233,
+      "recall": 0.7321428571428571,
+      "f1": 0.8282828282828283
+    },
+    "aim_disagreements": [
+      {
+        "frame": 131160,
+        "seconds": 2186.0,
+        "expected": "lime",
+        "predicted": null
+      },
+      {
+        "frame": 132600,
+        "seconds": 2210.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 136920,
+        "seconds": 2282.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 142320,
+        "seconds": 2372.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 146640,
+        "seconds": 2444.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 147000,
+        "seconds": 2450.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 152760,
+        "seconds": 2546.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 153480,
+        "seconds": 2558.0,
+        "expected": "lime",
+        "predicted": null
+      },
+      {
+        "frame": 156360,
+        "seconds": 2606.0,
+        "expected": null,
+        "predicted": "lime"
+      },
+      {
+        "frame": 157440,
+        "seconds": 2624.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 161400,
+        "seconds": 2690.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 167880,
+        "seconds": 2798.0,
+        "expected": "lime",
+        "predicted": null
+      },
+      {
+        "frame": 168240,
+        "seconds": 2804.0,
+        "expected": "lime",
+        "predicted": null
+      },
+      {
+        "frame": 170400,
+        "seconds": 2840.0,
+        "expected": "lime",
+        "predicted": null
+      },
+      {
+        "frame": 171480,
+        "seconds": 2858.0,
+        "expected": "lime",
+        "predicted": null
+      },
+      {
+        "frame": 173640,
+        "seconds": 2894.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 179760,
+        "seconds": 2996.0,
+        "expected": null,
+        "predicted": "lime"
+      }
+    ],
+    "identity_disagreements": [
+      {
+        "frame": 129720,
+        "seconds": 2162.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 130080,
+        "seconds": 2168.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 134040,
+        "seconds": 2234.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 136920,
+        "seconds": 2282.0,
+        "expected": "yellow",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 142320,
+        "seconds": 2372.0,
+        "expected": "yellow",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 142680,
+        "seconds": 2378.0,
+        "expected": "yellow",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 163560,
+        "seconds": 2726.0,
+        "expected": "other",
+        "predicted": "lime"
+      },
+      {
+        "frame": 170040,
+        "seconds": 2834.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 175440,
+        "seconds": 2924.0,
+        "expected": "yellow",
+        "predicted": null
+      },
+      {
+        "frame": 176520,
+        "seconds": 2942.0,
+        "expected": "lime",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 178320,
+        "seconds": 2972.0,
+        "expected": "lime",
+        "predicted": "other"
+      },
+      {
+        "frame": 179400,
+        "seconds": 2990.0,
+        "expected": "yellow",
+        "predicted": "unknown"
+      },
+      {
+        "frame": 180480,
+        "seconds": 3008.0,
+        "expected": "lime",
+        "predicted": "other"
+      },
+      {
+        "frame": 180840,
+        "seconds": 3014.0,
+        "expected": "yellow",
+        "predicted": "other"
+      },
+      {
+        "frame": 181560,
+        "seconds": 3026.0,
+        "expected": "lime",
+        "predicted": "other"
+      },
+      {
+        "frame": 181560,
+        "seconds": 3026.0,
+        "expected": "yellow",
+        "predicted": "lime"
+      }
+    ]
+  },
+  "validation_trials": [
+    {
+      "color_weight": 0,
+      "pair_strength": 0,
+      "min_light": 23.0,
+      "correct": 156,
+      "wrong": 0,
+      "missed": 6,
+      "other_as_player": 0,
+      "aim_f1": 0.9259259259259259
+    },
+    {
+      "color_weight": 0,
+      "pair_strength": 0.75,
+      "min_light": 23.0,
+      "correct": 159,
+      "wrong": 0,
+      "missed": 3,
+      "other_as_player": 0,
+      "aim_f1": 0.9259259259259259
+    },
+    {
+      "color_weight": 0,
+      "pair_strength": 1,
+      "min_light": 23.0,
+      "correct": 161,
+      "wrong": 0,
+      "missed": 1,
+      "other_as_player": 0,
+      "aim_f1": 0.9259259259259259
+    },
+    {
+      "color_weight": 0.25,
+      "pair_strength": 0,
+      "min_light": 23.0,
+      "correct": 149,
+      "wrong": 0,
+      "missed": 13,
+      "other_as_player": 0,
+      "aim_f1": 0.9259259259259259
+    },
+    {
+      "color_weight": 0.25,
+      "pair_strength": 0.75,
+      "min_light": 23.0,
+      "correct": 159,
+      "wrong": 0,
+      "missed": 3,
+      "other_as_player": 0,
+      "aim_f1": 0.9259259259259259
+    },
+    {
+      "color_weight": 0.25,
+      "pair_strength": 1,
+      "min_light": 23.0,
+      "correct": 161,
+      "wrong": 0,
+      "missed": 1,
+      "other_as_player": 0,
+      "aim_f1": 0.9259259259259259
+    },
+    {
+      "color_weight": 0.5,
+      "pair_strength": 0,
+      "min_light": 23.0,
+      "correct": 145,
+      "wrong": 0,
+      "missed": 17,
+      "other_as_player": 0,
+      "aim_f1": 0.9259259259259259
+    },
+    {
+      "color_weight": 0.5,
+      "pair_strength": 0.75,
+      "min_light": 23.0,
+      "correct": 150,
+      "wrong": 0,
+      "missed": 12,
+      "other_as_player": 0,
+      "aim_f1": 0.9259259259259259
+    },
+    {
+      "color_weight": 0.5,
+      "pair_strength": 1,
+      "min_light": 23.0,
+      "correct": 154,
+      "wrong": 0,
+      "missed": 8,
+      "other_as_player": 0,
+      "aim_f1": 0.9259259259259259
+    },
+    {
+      "color_weight": 0.75,
+      "pair_strength": 0,
+      "min_light": 23.0,
+      "correct": 137,
+      "wrong": 0,
+      "missed": 25,
+      "other_as_player": 0,
+      "aim_f1": 0.9259259259259259
+    },
+    {
+      "color_weight": 0.75,
+      "pair_strength": 0.75,
+      "min_light": 23.0,
+      "correct": 143,
+      "wrong": 0,
+      "missed": 19,
+      "other_as_player": 0,
+      "aim_f1": 0.9259259259259259
+    },
+    {
+      "color_weight": 0.75,
+      "pair_strength": 1,
+      "min_light": 23.0,
+      "correct": 147,
+      "wrong": 0,
+      "missed": 15,
+      "other_as_player": 0,
+      "aim_f1": 0.9259259259259259
+    }
+  ]
+}

@@ -35,6 +35,16 @@ def run(args):
     policy = json.loads(args.policy.read_text())["policy"] if not args.single else None
     device = "cpu" if args.cpu else None
     original = None
+    shirts = None
+    color_weight = policy.pop("color_weight", 0) if policy else 0
+    pair_strength = policy.pop("pair_strength", 0) if policy else 0
+    min_light = policy.pop("min_light", 0) if policy else 0
+    if color_weight or pair_strength:
+        from shirt_color import combine, distinct, refine, brightness
+        if color_weight:
+            import numpy as np
+            with np.load(args.shirts, allow_pickle=False) as data:
+                shirts = dict(data)
     if policy and "crop_weight" in policy:
         from stance_players import StancePlayers, blend
         import torch
@@ -78,10 +88,17 @@ def run(args):
                     people=blend(people,crop_weight)
                 if original is not None:
                     people=fuse(original.predict(frame), people, detector_weight)
+                if shirts is not None:
+                    people=combine(refine(frame, people, shirts), color_weight)
+                if min_light and pair_strength:
+                    people=brightness(frame,people)
                 if args.single:
                     who=pick_shooter(people)
                 else:
-                    people,who=suggest(tracker.update(people,i/fps),**policy)
+                    people=tracker.update(people,i/fps)
+                    if pair_strength:
+                        people=distinct(people, pair_strength, min_light)
+                    people,who=suggest(people,**policy)
                 out.write(render(frame,people,i/fps,who))
                 f.write(json.dumps(dict(frame=i,seconds=i/fps,people=people,
                                         possible_aim=who))+"\n")
@@ -103,7 +120,8 @@ if __name__=="__main__":
     p.add_argument("--base",type=Path,default=ROOT/"yolo26n.pt")
     p.add_argument("--stance-model",type=Path,default=ROOT/"models/arena-stance.pt")
     p.add_argument("--crop-model",type=Path,default=ROOT/"models/arena-crops.pt")
+    p.add_argument("--shirts",type=Path,default=ROOT/"models/arena-shirts.npz")
     p.add_argument("--cpu",action="store_true")
-    p.add_argument("--policy",type=Path,default=ROOT/"results/arena-tracking.json")
+    p.add_argument("--policy",type=Path,default=ROOT/"results/arena-paired.json")
     p.add_argument("--single",action="store_true",help="Use the stricter single-frame baseline")
     run(p.parse_args())

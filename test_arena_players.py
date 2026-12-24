@@ -8,6 +8,37 @@ def person(x=10,kit=(.05,.90,.05),aim=.8):
 
 
 class PlayerTests(unittest.TestCase):
+    def test_dark_box_cannot_use_or_supply_pair_evidence(self):
+        from scripts.shirt_color import distinct
+        for levels in [(5,100),(100,5)]:
+            pair = [dict(person(),light=levels[0]),
+                    dict(person(300,(.02,.49,.49)),light=levels[1])]
+            self.assertEqual(distinct(pair,1,23),pair)
+
+    def test_distinct_jerseys_resolve_ambiguous_colors(self):
+        from scripts.shirt_color import distinct
+        ambiguous = person(300,(.05,.49,.46))
+        stable = person(10,aim=.1)
+        output = distinct([stable,ambiguous],1)
+        self.assertEqual(suggest(output,.5,.75)[1],"yellow")
+        self.assertEqual(ambiguous["kit_scores"],(.05,.49,.46))
+        self.assertAlmostEqual(sum(output[1]["kit_scores"]),1.)
+        self.assertEqual(output[1]["kit_scores"][0],.05)
+
+    def test_pairing_needs_separate_confident_track(self):
+        from scripts.shirt_color import distinct
+        doubtful = person(30,(.1,.46,.44))
+        for people in [[doubtful], [person(),doubtful],
+                       [person(300,(.1,.6,.3)),doubtful], [person(),person(300,(.8,.1,.1))]]:
+            self.assertEqual(distinct(people,1),people)
+
+    def test_no_forced_color_when_other_jersey_absent(self):
+        from scripts.shirt_color import distinct
+        pair = [person(10,(0,1,0)),person(300,(.1,.9,0))]
+        result = distinct(pair,1)
+        self.assertEqual(result[1]["kit_scores"][2],0)
+        self.assertAlmostEqual(sum(result[1]["kit_scores"]),1)
+
     def test_one_to_one_stance_matching(self):
         from scripts.fuse_players import fuse
         old = [person(10, aim=.2), person(30, aim=.3), person(300)]

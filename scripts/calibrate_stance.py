@@ -8,12 +8,10 @@ if __package__:
     from .fuse_players import fuse
     from .calibrate_players import evaluate, select
     from .player_tracks import PlayerTracks, suggest
-    from .stance_players import blend
 else:
     from fuse_players import fuse
     from calibrate_players import evaluate, select
     from player_tracks import PlayerTracks, suggest
-    from stance_players import blend
 
 
 def check(records):
@@ -34,6 +32,10 @@ def check(records):
 
 
 def tracked(records, weight, detector_weight=None):
+    if __package__:
+        from .stance_players import blend
+    else:
+        from stance_players import blend
     rows = []
     for rec in records:
         tracker = PlayerTracks()

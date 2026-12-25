@@ -1,0 +1,261 @@
+{
+  "val": {
+    "arena-players": {
+      "players": 162,
+      "correct": 161,
+      "wrong": 0,
+      "missed": 1,
+      "other": 15,
+      "other_as_player": 0,
+      "aim": {
+        "frames": 83,
+        "labeled_aim": 27,
+        "suggestions": 28,
+        "correct_player": 26,
+        "wrong_player": 0,
+        "false_alarm": 2,
+        "missed": 1,
+        "correct_idle": 54,
+        "precision": 0.9285714285714286,
+        "recall": 0.9629629629629629,
+        "f1": 0.9454545454545454
+      }
+    },
+    "cycle-1": {
+      "players": 162,
+      "correct": 158,
+      "wrong": 0,
+      "missed": 4,
+      "other": 15,
+      "other_as_player": 0,
+      "aim": {
+        "frames": 83,
+        "labeled_aim": 27,
+        "suggestions": 27,
+        "correct_player": 25,
+        "wrong_player": 0,
+        "false_alarm": 2,
+        "missed": 2,
+        "correct_idle": 54,
+        "precision": 0.9259259259259259,
+        "recall": 0.9259259259259259,
+        "f1": 0.9259259259259259
+      }
+    },
+    "cycle-2": {
+      "players": 162,
+      "correct": 159,
+      "wrong": 0,
+      "missed": 3,
+      "other": 15,
+      "other_as_player": 0,
+      "aim": {
+        "frames": 83,
+        "labeled_aim": 27,
+        "suggestions": 27,
+        "correct_player": 25,
+        "wrong_player": 0,
+        "false_alarm": 2,
+        "missed": 2,
+        "correct_idle": 54,
+        "precision": 0.9259259259259259,
+        "recall": 0.9259259259259259,
+        "f1": 0.9259259259259259
+      }
+    },
+    "cycle-3": {
+      "players": 162,
+      "correct": 158,
+      "wrong": 0,
+      "missed": 4,
+      "other": 15,
+      "other_as_player": 0,
+      "aim": {
+        "frames": 83,
+        "labeled_aim": 27,
+        "suggestions": 26,
+        "correct_player": 24,
+        "wrong_player": 0,
+        "false_alarm": 2,
+        "missed": 3,
+        "correct_idle": 54,
+        "precision": 0.9230769230769231,
+        "recall": 0.8888888888888888,
+        "f1": 0.9056603773584906
+      }
+    }
+  },
+  "selected": "arena-players",
+  "test": {
+    "arena-players": {
+      "players": 311,
+      "correct": 296,
+      "wrong": 1,
+      "missed": 14,
+      "other": 23,
+      "other_as_player": 0,
+      "aim": {
+        "frames": 167,
+        "labeled_aim": 56,
+        "suggestions": 45,
+        "correct_player": 43,
+        "wrong_player": 0,
+        "false_alarm": 2,
+        "missed": 13,
+        "correct_idle": 109,
+        "precision": 0.9555555555555556,
+        "recall": 0.7678571428571429,
+        "f1": 0.8514851485148515
+      }
+    },
+    "cycle-1": {
+      "players": 311,
+      "correct": 301,
+      "wrong": 1,
+      "missed": 9,
+      "other": 23,
+      "other_as_player": 1,
+      "aim": {
+        "frames": 167,
+        "labeled_aim": 56,
+        "suggestions": 45,
+        "correct_player": 43,
+        "wrong_player": 0,
+        "false_alarm": 2,
+        "missed": 13,
+        "correct_idle": 109,
+        "precision": 0.9555555555555556,
+        "recall": 0.7678571428571429,
+        "f1": 0.8514851485148515
+      }
+    },
+    "cycle-2": {
+      "players": 311,
+      "correct": 300,
+      "wrong": 1,
+      "missed": 10,
+      "other": 23,
+      "other_as_player": 1,
+      "aim": {
+        "frames": 167,
+        "labeled_aim": 56,
+        "suggestions": 44,
+        "correct_player": 42,
+        "wrong_player": 0,
+        "false_alarm": 2,
+        "missed": 14,
+        "correct_idle": 109,
+        "precision": 0.9545454545454546,
+        "recall": 0.75,
+        "f1": 0.84
+      }
+    },
+    "cycle-3": {
+      "players": 311,
+      "correct": 299,
+      "wrong": 1,
+      "missed": 11,
+      "other": 23,
+      "other_as_player": 1,
+      "aim": {
+        "frames": 167,
+        "labeled_aim": 56,
+        "suggestions": 44,
+        "correct_player": 42,
+        "wrong_player": 0,
+        "false_alarm": 2,
+        "missed": 14,
+        "correct_idle": 109,
+        "precision": 0.9545454545454546,
+        "recall": 0.75,
+        "f1": 0.84
+      }
+    }
+  },
+  "training": [
+    {
+      "cycle": 1,
+      "added": "darker",
+      "epochs": 30,
+      "lr": 0.001,
+      "original_crops": 560,
+      "examples": 1120,
+      "kit": {
+        "start_loss": 0.184850811958313,
+        "end_loss": 0.10865223407745361
+      },
+      "aim": {
+        "start_loss": 0.3482714593410492,
+        "end_loss": 0.3124580681324005
+      },
+      "sha256": "0f93052f47b90c2b196dfe5541dc6c171ba3d76f49722eca6eea08d287d8c972"
+    },
+    {
+      "cycle": 2,
+      "added": "mirror",
+      "epochs": 30,
+      "lr": 0.0006,
+      "original_crops": 560,
+      "examples": 1680,
+      "kit": {
+        "start_loss": 0.11536137014627457,
+        "end_loss": 0.08855058252811432
+      },
+      "aim": {
+        "start_loss": 0.31682443618774414,
+        "end_loss": 0.30215194821357727
+      },
+      "sha256": "c82fd45609bfc936f1d6df39e2c436a0c5532eacf2c9e0e7e6f183f6ea43a614"
+    },
+    {
+      "cycle": 3,
+      "added": "shadow",
+      "epochs": 30,
+      "lr": 0.00035,
+      "original_crops": 560,
+      "examples": 2240,
+      "kit": {
+        "start_loss": 0.08511626720428467,
+        "end_loss": 0.07348313182592392
+      },
+      "aim": {
+        "start_loss": 0.30453386902809143,
+        "end_loss": 0.2971687912940979
+      },
+      "sha256": "c7b4a1ddc35186240808d3ef51f43c7a3d7c065b2fe50446617a24c02e5c53d3"
+    }
+  ],
+  "qa": [
+    {
+      "cycle": 1,
+      "scenario": "rack",
+      "passed": 6,
+      "samples": 12,
+      "both": 12,
+      "six_pockets": 12,
+      "median_ms": 500.0,
+      "pytest_seconds": 60.721
+    },
+    {
+      "cycle": 2,
+      "scenario": "break",
+      "passed": 6,
+      "samples": 12,
+      "both": 12,
+      "six_pockets": 12,
+      "median_ms": 476.0,
+      "pytest_seconds": 73.247
+    },
+    {
+      "cycle": 3,
+      "scenario": "later-shot",
+      "passed": 6,
+      "samples": 12,
+      "both": 12,
+      "six_pockets": 12,
+      "median_ms": 484.0,
+      "pytest_seconds": 98.994
+    }
+  ],
+  "regression_passed": 32
+}

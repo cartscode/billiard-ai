@@ -1,0 +1,190 @@
+{
+  "v3": {
+    "policy": {
+      "kit_mix": 0,
+      "aim_mix": 0,
+      "stance": 0.75,
+      "jersey": 0.5,
+      "pair_strength": 1,
+      "min_light": 23
+    },
+    "val": {
+      "players": 162,
+      "correct": 161,
+      "wrong": 0,
+      "missed": 1,
+      "other": 15,
+      "other_as_player": 0,
+      "aim": {
+        "frames": 83,
+        "labeled_aim": 27,
+        "suggestions": 27,
+        "correct_player": 25,
+        "wrong_player": 0,
+        "false_alarm": 2,
+        "missed": 2,
+        "correct_idle": 54,
+        "precision": 0.9259259259259259,
+        "recall": 0.9259259259259259,
+        "f1": 0.9259259259259259
+      }
+    },
+    "baseline_val": {
+      "players": 162,
+      "correct": 161,
+      "wrong": 0,
+      "missed": 1,
+      "other": 15,
+      "other_as_player": 0,
+      "aim": {
+        "frames": 83,
+        "labeled_aim": 27,
+        "suggestions": 27,
+        "correct_player": 25,
+        "wrong_player": 0,
+        "false_alarm": 2,
+        "missed": 2,
+        "correct_idle": 54,
+        "precision": 0.9259259259259259,
+        "recall": 0.9259259259259259,
+        "f1": 0.9259259259259259
+      }
+    },
+    "test": {
+      "players": 311,
+      "correct": 296,
+      "wrong": 1,
+      "missed": 14,
+      "other": 23,
+      "other_as_player": 0,
+      "aim": {
+        "frames": 167,
+        "labeled_aim": 56,
+        "suggestions": 43,
+        "correct_player": 41,
+        "wrong_player": 0,
+        "false_alarm": 2,
+        "missed": 15,
+        "correct_idle": 109,
+        "precision": 0.9534883720930233,
+        "recall": 0.7321428571428571,
+        "f1": 0.8282828282828283
+      }
+    },
+    "baseline_test": {
+      "players": 311,
+      "correct": 296,
+      "wrong": 1,
+      "missed": 14,
+      "other": 23,
+      "other_as_player": 0,
+      "aim": {
+        "frames": 167,
+        "labeled_aim": 56,
+        "suggestions": 43,
+        "correct_player": 41,
+        "wrong_player": 0,
+        "false_alarm": 2,
+        "missed": 15,
+        "correct_idle": 109,
+        "precision": 0.9534883720930233,
+        "recall": 0.7321428571428571,
+        "f1": 0.8282828282828283
+      }
+    }
+  },
+  "joint": {
+    "policy": {
+      "kit_mix": 0,
+      "aim_mix": 0.65,
+      "stance": 0.55,
+      "jersey": 0.5,
+      "pair_strength": 0,
+      "min_light": 23
+    },
+    "val": {
+      "players": 162,
+      "correct": 146,
+      "wrong": 0,
+      "missed": 16,
+      "other": 15,
+      "other_as_player": 0,
+      "aim": {
+        "frames": 83,
+        "labeled_aim": 27,
+        "suggestions": 23,
+        "correct_player": 22,
+        "wrong_player": 0,
+        "false_alarm": 1,
+        "missed": 5,
+        "correct_idle": 55,
+        "precision": 0.9565217391304348,
+        "recall": 0.8148148148148148,
+        "f1": 0.88
+      }
+    },
+    "baseline_val": {
+      "players": 162,
+      "correct": 146,
+      "wrong": 0,
+      "missed": 16,
+      "other": 15,
+      "other_as_player": 0,
+      "aim": {
+        "frames": 83,
+        "labeled_aim": 27,
+        "suggestions": 21,
+        "correct_player": 20,
+        "wrong_player": 0,
+        "false_alarm": 1,
+        "missed": 7,
+        "correct_idle": 55,
+        "precision": 0.9523809523809523,
+        "recall": 0.7407407407407407,
+        "f1": 0.8333333333333334
+      }
+    },
+    "test": {
+      "players": 311,
+      "correct": 246,
+      "wrong": 6,
+      "missed": 59,
+      "other": 23,
+      "other_as_player": 2,
+      "aim": {
+        "frames": 167,
+        "labeled_aim": 56,
+        "suggestions": 36,
+        "correct_player": 33,
+        "wrong_player": 0,
+        "false_alarm": 3,
+        "missed": 23,
+        "correct_idle": 108,
+        "precision": 0.9166666666666666,
+        "recall": 0.5892857142857143,
+        "f1": 0.717391304347826
+      }
+    },
+    "baseline_test": {
+      "players": 311,
+      "correct": 246,
+      "wrong": 6,
+      "missed": 59,
+      "other": 23,
+      "other_as_player": 2,
+      "aim": {
+        "frames": 167,
+        "labeled_aim": 56,
+        "suggestions": 39,
+        "correct_player": 36,
+        "wrong_player": 0,
+        "false_alarm": 3,
+        "missed": 20,
+        "correct_idle": 108,
+        "precision": 0.9230769230769231,
+        "recall": 0.6428571428571429,
+        "f1": 0.7578947368421053
+      }
+    }
+  }
+}

@@ -8,11 +8,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def build(path):
     # Keep the package small and do not include recordings, captures or credentials.
-    files = ["yolo26n.pt","test_arena_live.py","results/arena-paired.json",
+    files = ["yolo26n.pt","test_arena_live.py","results/arena-paired.json","results/arena-timing.json",
              "results/arena-live.json","models/arena-shirts.npz"]
     files += [f"scripts/{n}.py" for n in ("__init__", "detector", "yellow", "arena_players",
               "player_tracks", "arena_crops", "fuse_players", "shirt_color", "stance_players",
-              "live_players", "arena_live")]
+              "live_players", "arena_live", "arena_timing")]
     files += [f"models/{n}.pt" for n in ("9ball-racks","yellow","arena-players",
                                          "arena-stance","arena-joint")]
     with ZipFile(path, "x", compression=ZIP_DEFLATED) as z:

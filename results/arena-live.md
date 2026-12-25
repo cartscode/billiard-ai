@@ -18,13 +18,21 @@ py -3.12 -m venv .venv
 4. Check that both images continue updating. Host arrival times must be within 120 ms by default. This cannot measure camera or HDMI pipeline delay. Verify both feeds with a visible timing cue before using them for event alignment. The monitor drops old frames and stops on a lost input or a prolonged wait for a fresh pair.
 5. Press Q or Escape to exit. Recording is off by default. With permission, add `--out runs/arena-test --seconds 60` to write a silent preview and local JSON lines to a fresh folder. The preview uses the requested sample rate and may play faster than real time under load. Use the timestamps in the JSON for timing.
 
-The default player mode uses the paired v3 tracker. Add `--joint models/arena-joint.pt` for the experimental single-pass player detector. Add `--cpu` to force CPU inference. The default target of six pairs per second is a cap.
+The default player mode uses the paired v3 tracker with updated aiming timing. Add `--original-timing` for the earlier v3 behavior or `--joint models/arena-joint.pt` for the experimental single-pass player detector. Add `--cpu` to force CPU inference. The default target of six pairs per second is a cap.
+
+## Updated aiming timing
+
+The new setting blends 80% of the current aiming estimate with 20% of the most recent three-frame mean, which includes the current frame. It uses only observations of the same track. Calibration compared five chronological validation blocks with a one-sample gap on either side of each block. The setting was fixed before scoring the 167 later samples in this run. These samples have been reviewed during earlier work and are from the same match.
+
+It correctly identified the aiming player in 43 of 56 labeled poses, up from 41. The two false alarms remained. Precision was 95.56%, recall 76.79% and F1 85.15%. Jersey assignments stayed at 296 of 311. See `results/arena-timing.json`. The two-view timing measurements below were collected before this change.
+
+Two random forests trained on the 560 training crops also ran to completion. Neither improved the selected player mode. Their predictions are excluded from this package.
 
 ## Results and limits
 
 The new detector was fine-tuned from the stance model for 20 epochs using 560 reviewed person boxes in 273 training images. Its five classes combine jersey and stance plus an other class. The selected checkpoint reached 0.906 mAP50 across 83 validation images. The later 167 frames from the same recording have been used in earlier trials. Results are diagnostic.
 
-| Measure | Paired v3 | Single pass |
+| Measure | Original paired v3 | Single pass |
 |---|---:|---:|
 | Correct jerseys of 311 reviewed player appearances | 296 | 246 |
 | Incorrect jerseys | 1 | 6 |

@@ -8,6 +8,27 @@ from scripts.arena_live import Clip, preview, source_pair, usable
 
 
 class LiveCheckTests(unittest.TestCase):
+    def test_current_stance_catches_transition_without_changing_identity(self):
+        from scripts.player_tracks import PlayerTracks, suggest
+        from scripts.arena_timing import adjust_aim
+        tracker = PlayerTracks()
+        for i, value in enumerate((.1,.55,.87)):
+            tracked = tracker.update([dict(box=[0,0,90,90],kit_scores=[0,.1,.9],aim=value)],i/6)
+        self.assertIsNone(suggest(tracked,.5,.75)[1])
+        corrected = adjust_aim(tracker,tracked,dict(type="recent",current=.8))
+        self.assertEqual(suggest(corrected,.5,.75)[1],"yellow")
+        self.assertEqual(corrected[0]["kit_scores"],tracked[0]["kit_scores"])
+        self.assertEqual(adjust_aim(tracker,[],dict(type="recent",current=.8)),[])
+
+    def test_timing_resets_after_signal_gap(self):
+        from scripts.player_tracks import PlayerTracks
+        from scripts.arena_timing import adjust_aim
+        tracker = PlayerTracks()
+        person = dict(box=[0,0,100,100],kit_scores=[0,.9,.1],aim=.98)
+        tracker.update([person],0)
+        people = tracker.update([dict(person,aim=.1)],1)
+        self.assertAlmostEqual(adjust_aim(tracker,people,dict(type="recent",current=.8))[0]["aim"],.1)
+
     def test_reject_same_device_and_mixed_sources(self):
         self.assertEqual(source_pair("1","0"), (True,[1,0]))
         for args in [("1","01"),("0","one.mp4")]:

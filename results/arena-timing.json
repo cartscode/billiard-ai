@@ -1,0 +1,62 @@
+{
+  "model": {
+    "type": "recent",
+    "current": 0.8
+  },
+  "threshold": 0.75,
+  "validation_oof": {
+    "frames": 83,
+    "labeled_aim": 27,
+    "suggestions": 28,
+    "correct_player": 26,
+    "wrong_player": 0,
+    "false_alarm": 2,
+    "missed": 1,
+    "correct_idle": 54,
+    "precision": 0.9285714285714286,
+    "recall": 0.9629629629629629,
+    "f1": 0.9454545454545454
+  },
+  "baseline": {
+    "players": 311,
+    "correct": 296,
+    "wrong": 1,
+    "missed": 14,
+    "other": 23,
+    "other_as_player": 0,
+    "aim": {
+      "frames": 167,
+      "labeled_aim": 56,
+      "suggestions": 43,
+      "correct_player": 41,
+      "wrong_player": 0,
+      "false_alarm": 2,
+      "missed": 15,
+      "correct_idle": 109,
+      "precision": 0.9534883720930233,
+      "recall": 0.7321428571428571,
+      "f1": 0.8282828282828283
+    }
+  },
+  "test": {
+    "players": 311,
+    "correct": 296,
+    "wrong": 1,
+    "missed": 14,
+    "other": 23,
+    "other_as_player": 0,
+    "aim": {
+      "frames": 167,
+      "labeled_aim": 56,
+      "suggestions": 45,
+      "correct_player": 43,
+      "wrong_player": 0,
+      "false_alarm": 2,
+      "missed": 13,
+      "correct_idle": 109,
+      "precision": 0.9555555555555556,
+      "recall": 0.7678571428571429,
+      "f1": 0.8514851485148515
+    }
+  }
+}

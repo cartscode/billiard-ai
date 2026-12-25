@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 from arena_players import ROOT, ArenaPlayers
+from arena_timing import adjust_aim
 from fuse_players import fuse
 from player_tracks import PlayerTracks, suggest
 from shirt_color import brightness, distinct
@@ -38,9 +39,10 @@ class Joint:
 
 
 class PlayerStream:
-    def __init__(self, device, joint=None):
+    def __init__(self, device, joint=None, original_timing=False):
         self.tracker = PlayerTracks()
         self.original = None
+        self.timing = None
         if joint:
             self.model = Joint(joint, device)
             self.settings = dict(jersey=.5, stance=.75, pair_strength=0, min_light=0)
@@ -50,6 +52,10 @@ class PlayerStream:
                 raise ValueError("Use the published v3 policy")
             self.model = StancePlayers(device=device,crops=None)
             self.original = ArenaPlayers(device=device)
+            if not original_timing:
+                timing = json.loads((ROOT/"results/arena-timing.json").read_text())
+                self.timing = timing["model"]
+                self.settings["stance"] = timing["threshold"]
 
     def update(self, frame, seconds):
         p = self.settings
@@ -59,4 +65,6 @@ class PlayerStream:
             people = brightness(frame, people)
         people = self.tracker.update(people,seconds)
         people = distinct(people,p["pair_strength"],p["min_light"])
+        if self.timing:
+            people = adjust_aim(self.tracker,people,self.timing)
         return suggest(people,p["jersey"],p["stance"])

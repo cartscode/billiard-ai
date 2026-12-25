@@ -166,7 +166,7 @@ def run(args):
     cv2.setNumThreads(2)
     device = "cpu" if args.cpu or not torch.cuda.is_available() else 0
     detector = Detector(RACKS,device=device)
-    players = PlayerStream(device,args.joint)
+    players = PlayerStream(device,args.joint,args.original_timing)
     backend = cv2.CAP_DSHOW if args.backend=="dshow" else cv2.CAP_MSMF
     streams = []
     writer = log = None
@@ -272,6 +272,7 @@ if __name__=="__main__":
     p.add_argument("--angle",required=True,help="Player camera index or local recording")
     p.add_argument("--backend",choices=["dshow","msmf"],default="dshow")
     p.add_argument("--joint",type=Path,help="Experimental one-pass player weights")
+    p.add_argument("--original-timing",action="store_true",help="Use the prior v3 averaging rule")
     p.add_argument("--starts",nargs=2,type=float,default=(0,0))
     p.add_argument("--seconds",type=float,default=0)
     p.add_argument("--fps",type=float,default=6)

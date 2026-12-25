@@ -6,7 +6,7 @@ from pathlib import Path
 from collections import defaultdict
 
 
-def prepare(cache, root, video=None):
+def prepare(cache, root, video=None, *, joint=False):
     groups = defaultdict(list)
     with Path(__file__).with_name("arena_labels.csv").open() as f:
         for row in csv.DictReader(f):
@@ -18,6 +18,8 @@ def prepare(cache, root, video=None):
                 raise ValueError("Unexpected sample time")
             x, y, r, b = (int(row[k]) for k in ("left", "top", "right", "bottom"))
             cls = int(row["aiming"]) if row["kit"] != "other" else 2
+            if joint:
+                cls = {"lime": 0, "yellow": 2, "other": 4}[row["kit"]] + int(row["aiming"])
             groups[split, idx].append(f"{cls} {(x+r)/3840} {(y+b)/2160} {(r-x)/1920} {(b-y)/1080}")
     if video is not None:
         import cv2
@@ -41,7 +43,8 @@ def prepare(cache, root, video=None):
         shutil.copyfile(cache / f"{idx}.jpg", root / "images" / split / f"{idx}.jpg")
         (root / "labels" / split / f"{idx}.txt").write_text("\n".join(labels) + "\n")
     config = root / "arena.yaml"
-    config.write_text(f"path: {root.resolve().as_posix()}\ntrain: images/train\nval: images/val\nnames: [idle, aiming, staff]\n")
+    names = "lime, lime_aim, yellow, yellow_aim, other" if joint else "idle, aiming, staff"
+    config.write_text(f"path: {root.resolve().as_posix()}\ntrain: images/train\nval: images/val\nnames: [{names}]\n")
     return config.resolve()
 
 

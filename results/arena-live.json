@@ -1,0 +1,86 @@
+{
+  "weights": "arena-joint.pt",
+  "policy": {
+    "jersey": 0.5,
+    "stance": 0.75
+  },
+  "val": {
+    "players": 162,
+    "correct": 146,
+    "wrong": 0,
+    "missed": 16,
+    "other": 15,
+    "other_as_player": 0,
+    "aim": {
+      "frames": 83,
+      "labeled_aim": 27,
+      "suggestions": 21,
+      "correct_player": 20,
+      "wrong_player": 0,
+      "false_alarm": 1,
+      "missed": 7,
+      "correct_idle": 55,
+      "precision": 0.9523809523809523,
+      "recall": 0.7407407407407407,
+      "f1": 0.8333333333333334
+    }
+  },
+  "test": {
+    "players": 311,
+    "correct": 246,
+    "wrong": 6,
+    "missed": 59,
+    "other": 23,
+    "other_as_player": 2,
+    "aim": {
+      "frames": 167,
+      "labeled_aim": 56,
+      "suggestions": 39,
+      "correct_player": 36,
+      "wrong_player": 0,
+      "false_alarm": 3,
+      "missed": 20,
+      "correct_idle": 108,
+      "precision": 0.9230769230769231,
+      "recall": 0.6428571428571429,
+      "f1": 0.7578947368421053
+    }
+  },
+  "v3_reference": {
+    "players": 311,
+    "correct": 296,
+    "wrong": 1,
+    "missed": 14,
+    "other": 23,
+    "other_as_player": 0,
+    "aim": {
+      "frames": 167,
+      "labeled_aim": 56,
+      "suggestions": 43,
+      "correct_player": 41,
+      "wrong_player": 0,
+      "false_alarm": 2,
+      "missed": 15,
+      "correct_idle": 109,
+      "precision": 0.9534883720930233,
+      "recall": 0.7321428571428571,
+      "f1": 0.8282828282828283
+    }
+  },
+  "dual_files": {
+    "v3": {
+      "samples": 72,
+      "both_views_detected": 72,
+      "six_pockets": 72,
+      "possible_aim": 47,
+      "median_inference_ms": 485.0
+    },
+    "joint": {
+      "samples": 72,
+      "both_views_detected": 72,
+      "six_pockets": 72,
+      "possible_aim": 46,
+      "median_inference_ms": 297.0
+    }
+  }
+}

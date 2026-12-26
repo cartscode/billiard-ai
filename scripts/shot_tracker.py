@@ -50,6 +50,8 @@ class ShotTracker:
         self.path, self.on_shot_end = path, on_shot_end   # hook for Phase 2
         self.player = "P1"                                # set by your manual toggle
         self.pocket_samples, self.pockets = [], []
+        self.mouths = {}
+        self.inside = set()
         self.tracks, self.shots = {}, []
         self.rack_no, self.rack = 0, self._new_rack(active=False)
         self.stats = {p: dict(shots=0, pot_shots=0, pot_pct=0.0, balls_potted=0, fouls=0,
@@ -61,6 +63,7 @@ class ShotTracker:
 
     # ---------- public ----------
     def start_rack(self, t=0.0):
+        self.inside.clear()
         self.rack_no += 1
         self.rack = self._new_rack(active=True)
         self.shot, self.settled_at = None, None
@@ -85,8 +88,10 @@ class ShotTracker:
                 self.rest = self._telemetry()
             if self.fast >= self.cfg["start_frames"]:
                 events += self._start_shot(t)
+                events += self._capture_entries(t)
         else:
             self._trace(t)
+            events += self._capture_entries(t)
             resting = all(tr.speed() < self.cfg["still_speed"]
                           for tr in self.tracks.values() if not tr.missed)
             # wait until every missing ball has passed the debounce
@@ -139,10 +144,30 @@ class ShotTracker:
             if d["class"] == "pocket":
                 if len(self.pocket_samples) < 180:
                     self._add_pocket(c)
+                l, top, r, bottom = d["bbox"]
+                if self.pockets:
+                    closest = min(self.pockets, key=lambda p: math.dist(p, c))
+                    if math.dist(closest, c) < 0.025 and r > l and bottom > top:
+                        self.mouths[self._pocket_name(closest)] = (
+                            (r-l)/2, (bottom-top)*self.cfg["aspect"]/2
+                        )
             elif d["class"] in ("1_ball", "9_ball"):
                 yellow.append((c, d["conf"], d["class"]))
             elif d["class"] not in best or d["conf"] > best[d["class"]][1]:
                 best[d["class"]] = (c, d["conf"])
+
+        # A ball that stays visible inside a pocket cannot start a second track.
+        for name in tuple(self.inside):
+            positions = [pos for pos, _, label in yellow if label == name]
+            if name in best:
+                positions.append(best[name][0])
+            if positions and not self._inside_pocket(positions[0]) and not (
+                self.shot and name in self.shot["entries"]
+            ):
+                self.inside.discard(name)
+            else:
+                best.pop(name, None)
+                yellow = [item for item in yellow if item[2] != name]
 
         # Match existing yellow tracks BEFORE collapsing repeated class labels.
         # A second box at the same spot cannot establish a second ball.
@@ -195,6 +220,31 @@ class ShotTracker:
         col = "left" if p[0] < min(xs) + third else "right" if p[0] > max(xs) - third else "middle"
         return f"{row}_{col}"
 
+    def _inside_pocket(self, pos):
+        """Use the pocket opening, not the wider disappearance search radius."""
+        radius = self.cfg["pocket_radius"]
+        for center in self.pockets:
+            label = self._pocket_name(center)
+            rx, ry = self.mouths.get(label, (radius * .45, radius * .45))
+            dx, dy = pos[0] - center[0], pos[1] - center[1]
+            if (dx / min(rx, radius))**2 + (dy / min(ry, radius))**2 <= 1:
+                return label
+        return None
+
+    def _capture_entries(self, t):
+        events = []
+        for name, tr in list(self.tracks.items()):
+            if tr.missed or name not in OBJECT_BALLS + [CUE]:
+                continue
+            pocket = self._inside_pocket(tr.pos)
+            if not pocket or name in self.shot["entries"]:
+                continue
+            self.shot["entries"][name] = (pocket, t)
+            self.inside.add(name)
+            del self.tracks[name]
+            events.append(self._event("pocket_entry", t, ball=name, pocket=pocket))
+        return events
+
     def _near_pocket(self, tr):
         """Last seen at a pocket, or heading into one when it vanished (fast pots)."""
         vx, vy = tr.velocity()
@@ -226,7 +276,7 @@ class ShotTracker:
             since = round(t - self.settled_at, 2)
         self.shot = dict(id=len(self.shots) + 1, rack=self.rack_no, player=self.player,
                          start=round(t, 2), is_break=is_break, time_before_s=since,
-                         before=self.rest, paths={}, first_moved=None)
+                         before=self.rest, paths={}, first_moved=None, entries={})
         self.fast, self.still_since = 0, None
         return events + [self._event("shot_start", t, player=self.player, shot=self.shot["id"])]
 
@@ -255,20 +305,21 @@ class ShotTracker:
         st = self.stats[p]
         potted, scratch = [], False
 
+        entries = dict(shot["entries"])
         for name, tr in list(self.tracks.items()):
-            if not tr.missed:
-                continue
-            pocket = self._near_pocket(tr)
-            del self.tracks[name]
+            if tr.missed:
+                entries.setdefault(name, (self._near_pocket(tr), tr.seen))
+                del self.tracks[name]
+        for name, (pocket, seen) in entries.items():
             if not pocket:
-                events.append(self._event("ball_lost", tr.seen, ball=name))  # review by hand
+                events.append(self._event("ball_lost", seen, ball=name))
             elif name == CUE:
                 scratch = True
-                events.append(self._event("scratch", tr.seen, player=p, pocket=pocket))
+                events.append(self._event("scratch", seen, player=p, pocket=pocket))
             elif int(name.split("_")[0]) not in rack["potted"]:
                 num = int(name.split("_")[0])
-                potted.append(dict(ball=num, pocket=pocket, t=round(tr.seen, 2)))
-                events.append(self._event("pot", tr.seen, player=p, ball=num, pocket=pocket))
+                potted.append(dict(ball=num, pocket=pocket, t=round(seen, 2)))
+                events.append(self._event("pot", seen, player=p, ball=num, pocket=pocket))
 
         nums = [x["ball"] for x in potted]
         rack["shots"] += 1

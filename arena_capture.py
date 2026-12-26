@@ -483,6 +483,15 @@ def run(config, stop, publish, record, scan=False):
                                 source="Camera",
                             )
                         )
+                    if event["type"] == "pocket_entry":
+                        record(
+                            dict(
+                                capture_id=capture_id,
+                                entry=event["ball"],
+                                pocket=event["pocket"],
+                                time=round(event["t"] + config["start"], 2),
+                            )
+                        )
                     if event["type"] == "shot_end":
                         counts["shots"] += 1
                         s = tracker.shots[-1]
@@ -500,6 +509,10 @@ def run(config, stop, publish, record, scan=False):
                                 kind="Auto",
                                 source="Camera",
                                 pots=[p["ball"] for p in s["potted"]],
+                                pocket_entries={
+                                    name: [location, round(ts + config["start"], 2)]
+                                    for name, (location, ts) in s["entries"].items()
+                                },
                                 scratch=s["scratch"],
                                 first=s["first_moved"] or None,
                                 estimated=bool(s["first_moved"]),
@@ -514,11 +527,14 @@ def run(config, stop, publish, record, scan=False):
                         tracker.rack["potted"] = []
                         history.clear()
                         clip = None
+                dets = [obj for obj in dets if obj["class"] not in tracker.inside]
                 main = overlay if len(pair) == 1 else frame.copy()
                 if not clean:
                     h, w = main.shape[:2]
                     if flags.get("paths") and tracker.shot:
                         for n, points in tracker.shot["paths"].items():
+                            if n in tracker.inside:
+                                continue
                             path = np.int32([(x * w, y * h) for _, x, y in points])
                             if len(path) > 1:
                                 cv2.polylines(

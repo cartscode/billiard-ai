@@ -163,6 +163,14 @@ def camera_event(m, e):
             or events[-1]["capture_id"] != e["capture_id"]
         ):
             return  # An operator has already resolved or undone this shot.
+        if e.get("entry"):
+            pending = events[-1]
+            pending.setdefault("pocket_entries", {})[e["entry"]] = [
+                e["pocket"],
+                e["time"],
+            ]
+            persist(m)
+            return
         events.pop()
     if m.pop("push_pending", False):
         e["kind"] = "Push-out"
@@ -734,7 +742,7 @@ def excel(key):
     sheet(
         "Shot Log",
         s["shots"],
-        "rack player id time shot lowest first rails balls result review source seconds aim number foul respot team jersey identifier score_after next_player ball_in_hand score_before duration confidence reviewed recorded_at".split(),
+        "rack player id time shot lowest first rails balls result review source seconds aim number foul respot team jersey identifier score_after next_player ball_in_hand score_before duration confidence reviewed recorded_at pocket_details".split(),
     )
     sheet(
         "Fouls",

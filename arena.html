@@ -359,7 +359,7 @@ function render(m,archive){
  const recent=m.shots.at(-1)
  $('shotBrief').textContent=recent?['Shot '+m.shots.length,recent.player,recent.result,recent.balls?'Potted '+recent.balls:'',recent.review?'Review '+recent.review:'','On table '+m.remaining.join(' · ')].filter(Boolean).join('  /  '):'Waiting for the first shot'
  const openShots=new Set([...$('log').querySelectorAll('details[open]')].map(row=>row.dataset.shot))
- const shotFields=Object.entries({number:'#',rack:'Rack',time:'Time (s)',player:'Player',shot:'Shot',result:'Result',foul:'Foul',lowest:'Lowest',balls:'Pots',review:'Review',source:'Basis',first:'First',rails:'Rails',respot:'Respot 9',team:'Team',id:'Player ID',jersey:'Jersey',identifier:'Identifier',seconds:'Wait (s)',aim:'Aim (s)',ball_in_hand:'Ball in hand',score_after:'Score',next_player:'Next player',recorded_at:'Recorded at',duration:'Shot duration (s)',confidence:'Mean ball confidence (%)',score_before:'Score before',reviewed:'Operator reviewed'})
+ const shotFields=Object.entries({number:'#',rack:'Rack',time:'Time (s)',player:'Player',shot:'Shot',result:'Result',foul:'Foul',lowest:'Lowest',balls:'Pots',pocket_details:'Pocket entry',review:'Review',source:'Basis',first:'First',rails:'Rails',respot:'Respot 9',team:'Team',id:'Player ID',jersey:'Jersey',identifier:'Identifier',seconds:'Wait (s)',aim:'Aim (s)',ball_in_hand:'Ball in hand',score_after:'Score',next_player:'Next player',recorded_at:'Recorded at',duration:'Shot duration (s)',confidence:'Mean ball confidence (%)',score_before:'Score before',reviewed:'Operator reviewed'})
  $('log').innerHTML=m.shots.length?[...m.shots].reverse().map((r,i)=>{
    const number=r.number??m.shots.length-i
    const time=r.time==null?'':Number(r.time).toFixed(1)+' s'

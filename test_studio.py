@@ -352,3 +352,85 @@ def test_review_safety_separate_from_miss(client):
     )
     assert m["edits"][-1]["action"] == "Safety"
     assert post("review", key=key, index=50, decision="Accept").status_code == 400
+
+
+def test_visible_pocket_entries_and_near_miss(client):
+    from arena_capture import StreamTracker
+
+    def detection(name, x, y, radius=0.008):
+        return dict(
+            **{"class": name},
+            conf=0.95,
+            bbox=[x - radius, y - radius, x + radius, y + radius],
+        )
+
+    tracker = StreamTracker()
+    pockets = [
+        detection("pocket", x, y, 0.018) for x in (0.15, 0.5, 0.85) for y in (0.2, 0.8)
+    ]
+    tracker.update(
+        pockets + [detection("3_ball", 0.45, 0.4), detection("4_ball", 0.5, 0.83)], 0
+    )
+    tracker._start_shot(0.1)
+    # The 3 stays visible well after it enters. The 4 sits just outside the mouth.
+    frames = pockets + [
+        detection("3_ball", 0.503, 0.21),
+        detection("4_ball", 0.5, 0.83),
+    ]
+    events = tracker.update(frames, 0.2)
+    assert "3_ball" not in tracker.tracks and "4_ball" in tracker.tracks
+    assert events[0]["type"] == "pocket_entry" and events[0]["pocket"] == "top_middle"
+    for tick in range(3, 22):
+        events.extend(tracker.update(frames, tick / 10))
+    assert len([e for e in events if e["type"] == "pot"]) == 1
+    assert [p["ball"] for p in tracker.shots[0]["potted"]] == [3]
+    assert "3_ball" not in tracker.tracks
+    tracker._start_shot(2.3)
+    for tick in range(24, 40):
+        tracker.update(frames, tick / 10)
+    assert tracker.shots[-1]["potted"] == []
+    tracker._start_shot(4)
+    for tick in range(41, 60):
+        tracker.update(
+            frames + [detection("cue_ball", 0.15, 0.2), detection("9_ball", 0.85, 0.2)],
+            tick / 10,
+        )
+    assert tracker.shots[-1]["scratch"]
+    assert [p["ball"] for p in tracker.shots[-1]["potted"]] == [9]
+    tracker.update(pockets + [detection("9_ball", 0.6, 0.45)], 6.1)
+    assert "9_ball" in tracker.tracks
+
+
+def test_pocket_entry_is_preserved_until_shot_end(client):
+    client.post(
+        "/desk/action",
+        json=dict(
+            op="start",
+            confirmed=True,
+            players=[dict(name="A"), dict(name="B")],
+            break_start=False,
+        ),
+    )
+    m = desk.load()
+    desk.camera_event(m, dict(pending=True, capture_id="entry", time=10))
+    desk.camera_event(
+        m, dict(capture_id="entry", entry="3_ball", pocket="top_middle", time=10.25)
+    )
+    s = desk.score(desk.load())
+    assert s["shots"][0]["balls"] == "3" and s["shots"][0]["result"] == "Unconfirmed"
+    desk.camera_event(
+        m,
+        dict(
+            capture_id="entry",
+            time=10,
+            kind="Auto",
+            source="Camera",
+            pots=[3],
+            first=1,
+            pocket_entries={"3_ball": ["top_middle", 10.25]},
+        ),
+    )
+    s = desk.score(desk.load())
+    assert len(s["shots"]) == 1 and s["shots"][0]["result"] == "Pot"
+    assert "10.25s" in s["shots"][0]["pocket_details"]
+    assert s["current"] == 0 and 3 not in s["remaining"]

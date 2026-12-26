@@ -62,6 +62,11 @@ def score(match):
                 choice = False
             continue
         p = e.get("player", next_up[turn])
+        entries = e.get("pocket_entries", {})
+        details = ", ".join(
+            f"{name.replace('_ball', '')} – {location.replace('_', ' ')} ({ts:.2f}s)"
+            for name, (location, ts) in entries.items()
+        )
         if e.get("pending"):
             rows.append(
                 dict(
@@ -78,7 +83,10 @@ def score(match):
                     shot="Break" if breaking else "Auto",
                     lowest=min(left),
                     foul="",
-                    balls="",
+                    balls=", ".join(
+                        str(n) for n in sorted(left) if f"{n}_ball" in entries
+                    ),
+                    pocket_details=details,
                     respot=False,
                     result="Unconfirmed",
                     review="Awaiting outcome",
@@ -197,6 +205,7 @@ def score(match):
                 first=first,
                 rails=rail,
                 balls=", ".join(map(str, pots)),
+                pocket_details=details,
                 foul=foul,
                 respot=respot,
                 result=reason

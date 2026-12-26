@@ -1,0 +1,892 @@
+"""Local match desk. Keep one active session and a durable ledger per match."""
+
+import io
+import json
+import os
+import re
+import threading
+import time
+import uuid
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from flask import Blueprint, Response, abort, jsonify, request, send_file
+
+from referee import FOULS, score
+
+bp = Blueprint("desk", __name__, url_prefix="/desk")
+ROOT = Path(__file__).resolve().parent
+STORE = ROOT / ".local" / "matches"
+lock = threading.RLock()
+session = {"status": "Ready", "running": False, "crops": {}}
+stop = threading.Event()
+active_config = {}
+labels = {
+    "clean": False,
+    "players": True,
+    "balls": True,
+    "pockets": True,
+    "confidence": False,
+    "paths": False,
+}
+
+
+def read(path, default):
+    return json.loads(path.read_text(encoding="utf8")) if path.exists() else default
+
+
+def save(path, data):
+    path.parent.mkdir(exist_ok=True, parents=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf8")
+    os.replace(tmp, path)
+
+
+def load(key=None):
+    key = key or read(STORE / "current.json", "")
+    if not key:
+        return None
+    if len(key) != 32 or not key.isalnum():
+        abort(404)
+    return read(STORE / (key + ".json"), None)
+
+
+def set_phase(m, phase):
+    m["phase"] = phase
+    if active_config.get("key") == m["key"]:
+        active_config["phase"] = phase
+
+
+def persist(m):
+    state = score(m)
+    save(STORE / (m["key"] + ".json"), m)
+    if state["winner"] is not None:
+        stop.set()
+    return state
+
+
+def append(m, e):
+    state = score(m)
+    if state["winner"] is not None:
+        raise ValueError("Match complete")
+    if e.get("source") == "Camera":
+        found = [
+            i
+            for i, p in enumerate(m["players"])
+            if p["kit"] == e.get("kit") and p["kit"] and p["kit"] != "unknown"
+        ]
+        if len(found) == 1:
+            opening = not m["events"] and m.get("auto_break", False)
+            if opening or (
+                len(m["players"]) == 2
+                and not state["breaking"]
+                and not state["hand"]
+                and not state["choice"]
+                and (not m["events"] or "turn" not in m["events"][-1])
+                and e["kind"] != "Push-out"
+            ):
+                e["player"] = found[0]
+            e["mismatch"] = found[0] != state["current"]
+            e["source"] = ("Jersey " if "player" in e else "Turn order · ") + e["kit"]
+        else:
+            e["source"] = "Turn order"
+    m["events"].append(e)
+    updated = score(m)
+    if len(updated["racks"]) > len(state["racks"]):
+        set_phase(m, "final" if updated["winner"] is not None else "break")
+    persist(m)
+
+
+def identify(m, colors):
+    # Never overwrite a manually selected player or choose between same-kit profiles.
+    profiles = read(STORE / "profiles.json", [])
+    players = m["players"]
+    used = {p["id"] for p in players if p.get("id")}
+    colors = [k for k in colors if k not in [p["kit"] for p in players if p.get("id")]]
+    empty = [i for i, p in enumerate(players) if not p.get("id")]
+    if len(colors) > len(empty):
+        return
+    for i in empty:
+        kit = players[i]["kit"]
+        if not kit:
+            reserved = {p["kit"] for p in players if p["kit"]}
+            kit = next((k for k in colors if k not in reserved), "")
+        if not kit or kit not in colors or sum(p["kit"] == kit for p in players) > 1:
+            continue
+        colors.remove(kit)
+        players[i]["kit"] = kit
+        found = [p for p in profiles if p["kit"] == kit and p["id"] not in used]
+        if len(found) == 1:
+            players[i] = found[0].copy()
+            used.add(found[0]["id"])
+        else:
+            players[i]["name"] = kit.title() + " · " + str(i + 1)
+
+
+def on_rack(key, event, t, colors):
+    with lock:
+        m = load(key)
+        if not m or stop.is_set():
+            return
+        if not m["events"]:
+            identify(m, colors)
+        if event == "lifted":
+            m.setdefault("started_at", t)
+            m.setdefault("rack_times", []).append(t)
+        set_phase(m, "playing" if event == "lifted" else "preparing")
+        m["observed"] = colors
+        persist(m)
+
+
+def capture(config, key):
+    diagnostic = config.get("diagnostic", False)
+    config["labels"] = labels
+    if key:
+        config["rack_event"] = lambda e, t, c: on_rack(key, e, t, c)
+
+    def publish(frame, crops, aim, t, moving):
+        with lock:
+            session["crops"].update(crops)
+            session.update(
+                frame=frame,
+                aim=aim,
+                seconds=t,
+                moving=moving,
+                status="Testing angles"
+                if diagnostic
+                else "Tracking"
+                if key
+                else "Scanning",
+                metrics=config.get("metrics"),
+            )
+
+    def record(e):
+        if diagnostic:
+            return
+        with lock:
+            if stop.is_set():
+                return
+            m = load(key)
+            if m.pop("push_pending", False):
+                e["kind"] = "Push-out"
+            if m.get("phase", "playing") == "playing":
+                append(m, e)
+
+    status = (
+        "Angle check complete" if diagnostic else "Stopped" if key else "Scan complete"
+    )
+    try:
+        from arena_capture import run
+
+        run(config, stop, publish, record, not key and not diagnostic)
+    except EOFError:
+        status = "Recording ended"
+    except Exception as exc:
+        import traceback
+
+        traceback.print_exc()
+        status = "Capture error · " + str(exc)[:180]
+    finally:
+        with lock:
+            session.update(status=status, running=False, moving=False, aim=None)
+
+
+class BrowserFeed:
+    failed = None
+    last = None
+
+    def close(self):
+        self.last = None
+
+
+def view_id():
+    value = read(ROOT / ".local" / "vdo.json", {}).get("view", "")
+    return value if re.fullmatch(r"[A-Za-z0-9_-]{1,100}", value) else ""
+
+
+@bp.get("/vdo")
+def vdo():
+    return jsonify(view=view_id())
+
+
+@bp.post("/vdo/frame")
+def receive():
+    if (
+        request.headers.get("Origin") != request.host_url.rstrip("/")
+        or request.mimetype != "image/jpeg"
+    ):
+        abort(403)
+    if not 0 < (request.content_length or 0) <= 3000000:
+        abort(413)
+    with lock:
+        feed = session.get("receiver")
+        if (
+            not session["running"]
+            or feed is None
+            or request.headers.get("X-Session") != session.get("token")
+        ):
+            abort(409)
+    import cv2
+    import numpy as np
+
+    frame = cv2.imdecode(np.frombuffer(request.get_data(), np.uint8), cv2.IMREAD_COLOR)
+    if frame is None:
+        abort(400)
+    now = time.monotonic()
+    feed.last = (now, now, frame)
+    return "", 204
+
+
+@bp.get("/state")
+def state():
+    with lock:
+        m = load(request.args.get("id"))
+        history = []
+        for path in sorted(
+            STORE.glob("?" * 32 + ".json"),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        ):
+            old = read(path, {})
+            history.append(
+                dict(
+                    key=path.stem,
+                    label=old["date"]
+                    + " · "
+                    + " / ".join(p["name"] for p in old["players"]),
+                )
+            )
+        info = {
+            k: v
+            for k, v in session.items()
+            if k not in ("frame", "crops", "receiver", "token")
+        }
+        return jsonify(
+            **info,
+            labels=labels,
+            kits=list(session["crops"]),
+            profiles=read(STORE / "profiles.json", []),
+            history=history,
+            match=({k: v for k, v in m.items() if k != "events"} | score(m))
+            if m
+            else None,
+        )
+
+
+@bp.get("/program")
+def program():
+    def stream():
+        last = None
+        while True:
+            with lock:
+                frame = session.get("frame")
+                if not session["running"]:
+                    return
+            if frame and frame is not last:
+                last = frame
+                yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + frame + b"\r\n"
+            time.sleep(0.04)
+
+    return Response(
+        stream(),
+        mimetype="multipart/x-mixed-replace; boundary=frame",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@bp.get("/image/<name>")
+def image(name):
+    with lock:
+        data = session.get("frame") if name == "frame" else session["crops"].get(name)
+        return Response(
+            data,
+            status=200 if data else 204,
+            mimetype="image/jpeg",
+            headers={"Cache-Control": "no-store"},
+        )
+
+
+def sources(d):
+    live = bool(d.get("live"))
+    src = d.get("sources", [])
+    if src == ["vdo"] and view_id():
+        return dict(live=True, start=0, sources=src, receiver=BrowserFeed())
+    if len(src) > 2 or len(set(src)) != len(src):
+        raise ValueError("Choose distinct sources")
+    for name in src:
+        if live:
+            if not name.isdecimal() or int(name) > 32:
+                raise ValueError("Use camera indexes 0–32")
+        elif (
+            Path(name).name != name
+            or not (ROOT / "videos" / name).is_file()
+            or Path(name).suffix.lower() not in (".mp4", ".mov", ".avi", ".mkv")
+        ):
+            raise ValueError("Unknown recording")
+    t = float(d.get("start", 0))
+    if not 0 <= t < 86400:
+        raise ValueError("Invalid start time")
+    return dict(
+        live=live,
+        start=0 if live else t,
+        sources=src if live else [str(ROOT / "videos" / s) for s in src],
+    )
+
+
+def register(rows, allow_auto=False):
+    profiles = read(STORE / "profiles.json", [])
+    if len(rows) not in (2, 4) and not (len(rows) == 1 and not allow_auto):
+        raise ValueError("Select two or four players")
+    players = []
+    for i, row in enumerate(rows):
+        name = row.get("name", "").strip()[:60] or "Player " + str(i + 1)
+        kit = row.get("kit", "").strip().lower()[:30]
+        old = next((p for p in profiles if p["id"] == row.get("id")), None)
+        if (
+            allow_auto
+            and not old
+            and not any(
+                str(row.get(k, "")).strip()
+                for k in (
+                    "name",
+                    "identifier",
+                    "photo",
+                    "nickname",
+                    "team",
+                    "nationality",
+                )
+            )
+        ):
+            players.append(dict(id="", kit=kit, name=name, identifier=""))
+            continue
+        if old is None:
+            if row.get("id"):
+                raise ValueError("Unknown player ID")
+            old = dict(id=f"SHK-{len(profiles) + 1:04d}")
+            profiles.append(old)
+        if any(p["id"] == old["id"] for p in players):
+            raise ValueError("Select different profiles")
+        old.update(
+            name=name, kit=kit, identifier=row.get("identifier", "").strip()[:50]
+        )
+        for k in ("nickname", "team", "nationality", "photo"):
+            value = row.get(k, old.get(k, "")).strip()[:60]
+            if (
+                k == "photo"
+                and value
+                and (
+                    not re.fullmatch("[a-f0-9]{32}", value)
+                    or not (STORE / "photos" / (value + ".jpg")).is_file()
+                )
+            ):
+                raise ValueError("Unknown portrait")
+            old[k] = value
+        players.append(old.copy())
+    save(STORE / "profiles.json", profiles)
+    return players
+
+
+@bp.post("/action")
+def action():
+    d = request.get_json()
+    op = d.get("op")
+    with lock:
+        try:
+            if op == "stop":
+                stop.set()
+                return jsonify(ok=True)
+            if op in ("scan", "start", "resume", "diagnostic"):
+                if session["running"]:
+                    raise ValueError("Stop the active feed first")
+                cfg = sources(d)
+                cfg["diagnostic"] = op == "diagnostic"
+                key = None
+                if op == "start":
+                    if len(d["players"]) not in (2, 4):
+                        raise ValueError("Choose singles or doubles")
+                    armed = bool(
+                        d.get("arm") and cfg["sources"] and d.get("break_start", True)
+                    )
+                    key = uuid.uuid4().hex
+                    m = dict(
+                        key=key,
+                        date=datetime.now().strftime("%Y-%m-%d %H:%M"),
+                        players=register(d["players"], armed),
+                        phase="waiting" if armed else "playing",
+                        armed=armed,
+                        events=[],
+                        edits=[],
+                        break_start=d.get("break_start", True),
+                        auto_break=d.get("auto_break", False),
+                        source=d.get("sources", []),
+                    )
+                    persist(m)
+                    save(STORE / "current.json", key)
+                elif op == "resume":
+                    m = load()
+                    if not m or score(m)["winner"] is not None:
+                        raise ValueError("Choose a current match")
+                    key = m["key"]
+                if cfg["sources"]:
+                    if key:
+                        cfg["phase"] = m.get("phase", "playing")
+                        cfg["key"] = key
+                    global active_config
+                    active_config = cfg
+                    stop.clear()
+                    session.clear()
+                    session.update(running=True, status="Loading models", crops={})
+                    if "receiver" in cfg:
+                        session.update(
+                            receiver=cfg["receiver"],
+                            token=uuid.uuid4().hex,
+                            status="Waiting for VDO.Ninja",
+                        )
+                    threading.Thread(
+                        target=capture, args=(cfg, key), daemon=True
+                    ).start()
+                elif not key:
+                    raise ValueError("Select a video or camera")
+                else:
+                    session.update(
+                        status="Manual scoring", frame=None, crops={}, seconds=0
+                    )
+                return jsonify(
+                    ok=True, token=session.get("token") if "receiver" in cfg else None
+                )
+            m = load()
+            if not m or m["key"] != d.get("key"):
+                raise ValueError("Refresh the active match")
+            s = score(m)
+            events = m["events"]
+            if op == "play" and s["winner"] is None:
+                set_phase(m, "playing")
+                m.setdefault("started_at", session.get("seconds", 0))
+            elif op == "assign":
+                i = int(d["player"])
+                if i not in range(len(m["players"])):
+                    raise ValueError("Invalid player")
+                profile = next(
+                    (
+                        x
+                        for x in read(STORE / "profiles.json", [])
+                        if x["id"] == d["id"]
+                    ),
+                    None,
+                )
+                if not profile or any(
+                    p["id"] == profile["id"]
+                    for j, p in enumerate(m["players"])
+                    if i != j
+                ):
+                    raise ValueError("Choose a different profile")
+                m["players"][i] = profile
+            elif op == "undo":
+                if not events:
+                    raise ValueError("No events")
+                set_phase(m, "playing")
+                m["edits"].append(dict(action="Undo", event=json.dumps(events.pop())))
+                m["push_pending"] = False
+            elif op == "push" and s["push"]:
+                m["push_pending"] = not m.get("push_pending", False)
+            elif op == "pass" and s["choice"]:
+                events.append({"pass": True})
+            elif op == "turn" and d["player"] in range(len(m["players"])):
+                events.append({"turn": d["player"]})
+            elif op == "shot":
+                if m.get("phase") in ("waiting", "preparing"):
+                    raise ValueError("Wait for lift or start now")
+                if m.get("phase") == "break":
+                    set_phase(m, "playing")
+                kind = d["kind"]
+                if kind not in FOULS + ["Legal", "Safety", "Push-out", "Auto"]:
+                    raise ValueError("Invalid decision")
+                pots = [int(n) for n in d.get("pots", [])]
+                if not set(pots) <= set(s["remaining"]):
+                    raise ValueError("Ball already pocketed")
+                e = dict(
+                    kind=kind,
+                    pots=pots,
+                    time=session.get("seconds"),
+                    first=d.get("first"),
+                    rails=d.get("rails"),
+                )
+                if e["first"] is not None and e["first"] not in s["remaining"]:
+                    raise ValueError("Invalid contact")
+                if e["rails"] is not None and e["rails"] not in range(11):
+                    raise ValueError("Invalid rail count")
+                m["push_pending"] = False
+                append(m, e)
+                return jsonify(ok=True)
+            else:
+                raise ValueError("Action unavailable")
+            persist(m)
+            return jsonify(ok=True)
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            return jsonify(error=str(exc)), 400
+
+
+@bp.get("/excel/<key>")
+def excel(key):
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    with lock:
+        m = load(key)
+    if not m:
+        abort(404)
+    s = score(m)
+    book = Workbook()
+    book.remove(book.active)
+
+    def sheet(name, rows, cols):
+        ws = book.create_sheet(name)
+        ws.append([k.replace("_", " ").title() for k in cols])
+        for r in rows:
+            ws.append([r.get(k) for k in cols])
+            for cell in ws[ws.max_row]:
+                if isinstance(cell.value, str):
+                    cell.data_type = "s"
+        for c in ws[1]:
+            c.font = Font(color="FFFFFF", bold=True)
+            c.fill = PatternFill("solid", fgColor="125451")
+        ws.freeze_panes = "B2"
+        ws.auto_filter.ref = ws.dimensions
+        for j, column in enumerate(ws.columns, 1):
+            ws.column_dimensions[get_column_letter(j)].width = min(
+                58, max(len(str(c.value or "")) for c in column) + 5
+            )
+
+    sheet(
+        "Match Summary",
+        [
+            dict(
+                date=m["date"],
+                format="Singles" if len(m["players"]) == 2 else "Scotch doubles",
+                race_to=13,
+                team_A=s["score"][0],
+                team_B=s["score"][1],
+                winner="AB"[s["winner"]] if s["winner"] is not None else "In progress",
+            )
+        ],
+        "date format race_to team_A team_B winner".split(),
+    )
+    rows = [
+        dict(
+            **{k: v for k, v in p.items() if k != "photo"},
+            match_side="AB"[i % 2],
+            **s["stats"][i],
+        )
+        for i, p in enumerate(m["players"])
+    ]
+    sheet("Player Statistics", rows, list(rows[0]))
+    sheet("Rack History", s["racks"], "rack winner result score break_run".split())
+    sheet(
+        "Shot Log",
+        s["shots"],
+        "rack player id time shot lowest first rails balls result review source seconds aim".split(),
+    )
+    sheet(
+        "Fouls",
+        [r for r in s["shots"] if r["foul"]],
+        "rack player id time foul respot".split(),
+    )
+    sheet(
+        "Decisions",
+        s["shots"] + m["edits"],
+        "rack player time source result review action event".split(),
+    )
+    buf = io.BytesIO()
+    book.save(buf)
+    buf.seek(0)
+    return send_file(
+        buf, as_attachment=True, download_name="Sharks-" + key[:8] + ".xlsx"
+    )
+
+
+@bp.get("/broadcast")
+def broadcast():
+    return send_file(ROOT / "broadcast.html")
+
+
+@bp.post("/vdo")
+def set_vdo():
+    with lock:
+        if session["running"]:
+            return jsonify(error="Stop the current feed first"), 409
+        link = request.get_json().get("url", "").strip()
+        if "://" not in link:
+            link = "https://" + link
+        try:
+            url = urlsplit(link)
+            params = parse_qs(url.query, keep_blank_values=True)
+            views = params.get("view", [])
+            if (
+                url.scheme != "https"
+                or url.netloc.lower() not in ("vdo.ninja", "www.vdo.ninja")
+                or url.path not in ("/", "")
+                or len(views) != 1
+                or not re.fullmatch("[a-zA-Z0-9_-]{1,100}", views[0])
+                or "password" in params
+                or "p" in params
+            ):
+                raise ValueError
+        except ValueError:
+            return jsonify(error="Use a public https://vdo.ninja/?view=… link"), 400
+        save(ROOT / ".local" / "vdo.json", dict(view=views[0]))
+        return jsonify(view=views[0])
+
+
+@bp.post("/labels")
+def change_labels():
+    opts = request.get_json()
+    with lock:
+        if not isinstance(opts, dict) or any(
+            k not in labels or type(v) != bool for k, v in opts.items()
+        ):
+            abort(400)
+        labels.update(opts)
+        return jsonify(labels)
+
+
+@bp.post("/photo")
+def upload():
+    from PIL import Image, ImageOps, JpegImagePlugin, PngImagePlugin, WebPImagePlugin
+
+    if request.headers.get("X-Desk") != "portrait":
+        abort(403)
+    if not 0 < (request.content_length or 0) <= 8 * 1024**2:
+        return jsonify(error="Choose a photo under 8 MB"), 413
+    try:
+        data = request.get_data()
+        if data.startswith(b"\xff\xd8\xff"):
+            decoder = JpegImagePlugin.JpegImageFile
+        elif data.startswith(b"\x89PNG\r\n\x1a\n"):
+            decoder = PngImagePlugin.PngImageFile
+        elif data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+            decoder = WebPImagePlugin.WebPImageFile
+        else:
+            raise ValueError
+        with decoder(io.BytesIO(data)) as im:
+            if im.width * im.height > 24000000:
+                raise ValueError
+            pic = ImageOps.exif_transpose(im).convert("RGB")
+            pic.thumbnail((900, 1100))
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        return jsonify(error="Use a JPEG, PNG or WebP up to 24 megapixels"), 400
+    key = uuid.uuid4().hex
+    folder = STORE / "photos"
+    folder.mkdir(parents=True, exist_ok=True)
+    pic.save(folder / (key + ".jpg"), quality=91)
+    return jsonify(photo=key)
+
+
+@bp.get("/photo/<key>")
+def photo(key):
+    if not re.fullmatch("[0-9a-f]{32}", key):
+        abort(404)
+    path = STORE / "photos" / (key + ".jpg")
+    if not path.is_file():
+        abort(404)
+    return send_file(path, mimetype="image/jpeg")
+
+
+@bp.post("/profile")
+def profile():
+    with lock:
+        try:
+            row = request.get_json()
+            if not row.get("name", "").strip():
+                raise ValueError("Enter the player’s name")
+            return jsonify(register([row])[0])
+        except (ValueError, AttributeError) as exc:
+            return jsonify(error=str(exc)), 400
+
+
+@bp.get("/career/<pid>")
+def career(pid):
+    with lock:
+        history = []
+        for path in sorted(STORE.glob("?" * 32 + ".json"), reverse=True):
+            m = read(path, {})
+            for i, p in enumerate(m["players"]):
+                if p["id"] == pid:
+                    state = score(m)
+                    history.append(
+                        dict(
+                            key=m["key"],
+                            date=m["date"],
+                            opponent=" / ".join(
+                                t["name"]
+                                for j, t in enumerate(m["players"])
+                                if j % 2 != i % 2
+                            ),
+                            score=state["score"][i % 2 :: -1]
+                            if i % 2
+                            else state["score"],
+                            winner=state["winner"] == i % 2,
+                            completed=state["winner"] is not None,
+                            stats=state["stats"][i],
+                        )
+                    )
+        totals = {
+            k: sum(x["stats"][k] for x in history)
+            for k in [
+                "shots",
+                "pots",
+                "balls",
+                "fouls",
+                "racks",
+                "breaks",
+                "break_runs",
+            ]
+        }
+        totals.update(
+            wins=sum(x["winner"] for x in history),
+            played=sum(x["completed"] for x in history),
+        )
+        return jsonify(
+            totals=totals,
+            history=sorted(history, key=lambda x: x["date"], reverse=True),
+        )
+
+
+@bp.get("/training")
+def training_info():
+    return jsonify(
+        openai=bool(os.getenv("OPENAI_API_KEY")),
+        claude=bool(os.getenv("ANTHROPIC_API_KEY")),
+        prompt=training_prompt(),
+    )
+
+
+def training_prompt():
+    return (
+        "Suggest one bounded fine-tuning configuration for a local 9-ball aiming detector. "
+        "The fixed-camera dataset has 273 train frames and 83 validation frames, 78 aiming boxes in training. "
+        "The baseline is YOLO at 640 pixels. Improve aiming recall while preserving precision. "
+        "Reply with only JSON containing lr0 (0.00001 to 0.0003), freeze (integer 0 to 12), "
+        'and imgsz (640 or 800). Example: {"lr0":0.00005,"freeze":10,"imgsz":640}.'
+    )
+
+
+@bp.post("/training/advice")
+def advice():
+    import requests
+
+    provider = request.get_json().get("provider")
+    if provider not in ("openai", "claude"):
+        abort(400)
+    key = os.getenv("OPENAI_API_KEY" if provider == "openai" else "ANTHROPIC_API_KEY")
+    if not key:
+        return jsonify(
+            error="API key unavailable. Use the subscription handoff below."
+        ), 400
+    try:
+        if provider == "openai":
+            res = requests.post(
+                "https://api.openai.com/v1/responses",
+                headers={"Authorization": "Bearer " + key},
+                json=dict(
+                    model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
+                    input=training_prompt(),
+                    store=False,
+                ),
+                timeout=35,
+                allow_redirects=False,
+            )
+            res.raise_for_status()
+            text = next(
+                part["text"]
+                for item in res.json()["output"]
+                for part in item.get("content", [])
+                if part["type"] == "output_text"
+            )
+        else:
+            res = requests.post(
+                "https://api.anthropic.com/v1/messages",
+                headers={"x-api-key": key, "anthropic-version": "2023-06-01"},
+                json=dict(
+                    model=os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-6"),
+                    max_tokens=200,
+                    messages=[dict(role="user", content=training_prompt())],
+                ),
+                timeout=35,
+                allow_redirects=False,
+            )
+            res.raise_for_status()
+            text = res.json()["content"][0]["text"]
+        return jsonify(suggestion=text[:600])
+    except (requests.RequestException, ValueError, KeyError, StopIteration, IndexError):
+        return jsonify(
+            error="Provider request failed. Check the configured model and API access."
+        ), 502
+
+
+job = None
+job_path = None
+
+
+@bp.get("/training/status")
+def training_status():
+    with lock:
+        if job is None:
+            return jsonify(status="Idle")
+        code = job.poll()
+        return jsonify(
+            status="Training"
+            if code is None
+            else "Complete"
+            if code == 0
+            else "Failed",
+            run=job_path.name,
+        )
+
+
+@bp.post("/training/run")
+def start_training():
+    import subprocess
+    import sys
+
+    global job, job_path
+    with lock:
+        if session["running"] or job and job.poll() is None:
+            return jsonify(error="Stop capture or wait for the current run"), 409
+        if not (ROOT / "runs/arena_ft/data/arena.yaml").exists():
+            return jsonify(error="Prepare the local training data first"), 400
+        d = request.get_json()
+        try:
+            cfg = d["config"]
+            if set(cfg) != {"lr0", "freeze", "imgsz"} or not (
+                type(cfg["lr0"]) == float
+                and 0.00001 <= cfg["lr0"] <= 0.0003
+                and type(cfg["freeze"]) == int
+                and 0 <= cfg["freeze"] <= 12
+                and type(cfg["imgsz"]) == int
+                and cfg["imgsz"] in (640, 800)
+            ):
+                raise ValueError
+        except (ValueError, TypeError, KeyError):
+            return jsonify(
+                error="Invalid settings. Check the bounds in the training prompt."
+            ), 400
+        job_path = ROOT / "runs" / ("desk-" + uuid.uuid4().hex[:10])
+        job_path.mkdir(parents=True)
+        with (job_path / "train.log").open("wb") as log:
+            job = subprocess.Popen(
+                [
+                    sys.executable,
+                    "scripts/stance_ft/cycle.py",
+                    "1",
+                    str(job_path),
+                    "30",
+                    json.dumps(cfg),
+                ],
+                cwd=ROOT,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                env=dict(os.environ, YOLO_OFFLINE="true"),
+            )
+        return jsonify(run=job_path.name)

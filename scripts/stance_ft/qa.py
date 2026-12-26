@@ -8,7 +8,7 @@ from pathlib import Path
 import cv2
 
 repo = Path.cwd()
-root = Path("runs/arena_ft").resolve()
+root = Path(os.getenv("STANCE_ROOT","runs/arena_ft")).resolve()
 cycle = root / ("cycle" + sys.argv[1])
 arena = "--arena" in sys.argv
 qa = cycle / ("arena" if arena else "overhead")
@@ -16,6 +16,9 @@ for folder in ["scripts", "models", "videos"]:
     (qa / folder).mkdir(parents=True, exist_ok=True)
 for f in [
     "App.py",
+    "matchdesk.py",
+    "referee.py",
+    "arena.html",
     "ai_stats.py",
     "dashboard.html",
     "scripts/run_tracker.py",

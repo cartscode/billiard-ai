@@ -1,0 +1,111 @@
+{
+  "frozen_cuts": {
+    "9ball": {
+      "original": {
+        "starts": 2,
+        "ends": 2,
+        "pots": []
+      },
+      "guard": {
+        "starts": 0,
+        "ends": 0,
+        "pots": []
+      }
+    },
+    "9ball-reviewed": {
+      "original": {
+        "starts": 4,
+        "ends": 4,
+        "pots": [
+          4
+        ]
+      },
+      "guard": {
+        "starts": 0,
+        "ends": 0,
+        "pots": []
+      }
+    },
+    "9ball-full60": {
+      "original": {
+        "starts": 4,
+        "ends": 4,
+        "pots": [
+          4
+        ]
+      },
+      "guard": {
+        "starts": 0,
+        "ends": 0,
+        "pots": []
+      },
+      "positive": {
+        "starts": 1,
+        "ends": 1,
+        "pots": [
+          1
+        ]
+      },
+      "unguarded_positive": {
+        "starts": 1,
+        "ends": 1,
+        "pots": [
+          1
+        ]
+      }
+    },
+    "9ball-racks": {
+      "original": {
+        "starts": 4,
+        "ends": 4,
+        "pots": [
+          4
+        ]
+      },
+      "guard": {
+        "starts": 0,
+        "ends": 0,
+        "pots": []
+      }
+    }
+  },
+  "frame_presence_no_iou": {
+    "models/arena-joint.pt": {
+      "aiming_frames_hit": 48,
+      "miss": 8,
+      "false_alarm": 5,
+      "correct_idle": 106,
+      "unique_correct_kit": 42
+    },
+    "models/arena-stance.pt": {
+      "aiming_frames_hit": 50,
+      "miss": 6,
+      "false_alarm": 5,
+      "correct_idle": 106
+    },
+    "runs/arena_ft/detector/weights/best.pt": {
+      "aiming_frames_hit": 49,
+      "miss": 7,
+      "false_alarm": 12,
+      "correct_idle": 99
+    },
+    "runs/arena_ft/cycle1/weights/best.pt": {
+      "aiming_frames_hit": 49,
+      "miss": 7,
+      "false_alarm": 5,
+      "correct_idle": 106
+    },
+    "runs/arena_ft/cycle2/weights/best.pt": {
+      "aiming_frames_hit": 47,
+      "miss": 9,
+      "false_alarm": 6,
+      "correct_idle": 105
+    },
+    "runs/arena_ft/cycle3/weights/best.pt": {
+      "aiming_frames_hit": 47,
+      "miss": 9,
+      "false_alarm": 6,
+      "correct_idle": 105
+    }
+  }
+}

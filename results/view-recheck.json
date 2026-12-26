@@ -1,0 +1,120 @@
+{
+  "side_views": {
+    "side": 166,
+    "unknown": 1
+  },
+  "labeled_crops": {
+    "jerseys": {
+      "correct": 307,
+      "total": 334,
+      "players": 286,
+      "player_total": 311
+    },
+    "color_only": {
+      "correct": 103,
+      "total": 334,
+      "players": 80,
+      "player_total": 311
+    },
+    "arena-players": {
+      "correct": 306,
+      "total": 334,
+      "players": 287,
+      "player_total": 311,
+      "aim_f1": 0.736
+    },
+    "cycle-1": {
+      "correct": 307,
+      "total": 334,
+      "players": 289,
+      "player_total": 311,
+      "aim_f1": 0.7478260869565218
+    },
+    "cycle-2": {
+      "correct": 305,
+      "total": 334,
+      "players": 287,
+      "player_total": 311,
+      "aim_f1": 0.7567567567567568
+    },
+    "cycle-3": {
+      "correct": 299,
+      "total": 334,
+      "players": 281,
+      "player_total": 311,
+      "aim_f1": 0.7339449541284404
+    },
+    "arena-crops": {
+      "correct": 242,
+      "total": 334,
+      "players": 222,
+      "player_total": 311,
+      "aim_f1": 0.46464646464646464
+    }
+  },
+  "top_views": {
+    "top": 108
+  },
+  "ball_probes": {
+    "9ball": {
+      "top": {
+        "frames": 20,
+        "six_pockets": 20,
+        "cue": 20,
+        "objects": 180
+      },
+      "side": {
+        "frames": 20,
+        "six_pockets": 0,
+        "cue": 10,
+        "objects": 76,
+        "raw_starts": 1
+      }
+    },
+    "9ball-reviewed": {
+      "top": {
+        "frames": 20,
+        "six_pockets": 20,
+        "cue": 20,
+        "objects": 180
+      },
+      "side": {
+        "frames": 20,
+        "six_pockets": 0,
+        "cue": 12,
+        "objects": 66,
+        "raw_starts": 1
+      }
+    },
+    "9ball-full60": {
+      "top": {
+        "frames": 20,
+        "six_pockets": 20,
+        "cue": 20,
+        "objects": 180
+      },
+      "side": {
+        "frames": 20,
+        "six_pockets": 0,
+        "cue": 13,
+        "objects": 76,
+        "raw_starts": 1
+      }
+    },
+    "9ball-racks": {
+      "top": {
+        "frames": 20,
+        "six_pockets": 20,
+        "cue": 20,
+        "objects": 180
+      },
+      "side": {
+        "frames": 20,
+        "six_pockets": 0,
+        "cue": 13,
+        "objects": 104,
+        "raw_starts": 1
+      }
+    }
+  }
+}

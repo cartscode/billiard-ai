@@ -18,9 +18,9 @@ def clean(people):
         l,t,r,b=d["box"]
         return (r-l)*(b-t)
     for d in sorted(people,key=area,reverse=True):
-        k=max(range(3),key=d["kit_scores"].__getitem__)
+        k=max(range(len(d["kit_scores"])),key=d["kit_scores"].__getitem__)
         if any(overlap(d["box"],a["box"])[1]>.65 and
-               k==max(range(3),key=a["kit_scores"].__getitem__) for a in kept):
+               k==max(range(len(d["kit_scores"])),key=a["kit_scores"].__getitem__) for a in kept):
             continue
         kept.append(d)
     return kept
@@ -64,7 +64,7 @@ class PlayerTracks:
             observations=[p for time,frame in self.history if t-time<.9
                           for p in frame if p["track"]==d["track"]]
             n=len(observations)
-            dist=[sum(p["kit_scores"][j] for p in observations)/n for j in range(3)]
+            dist=[sum(p["kit_scores"][j] for p in observations)/n for j in range(len(d["kit_scores"]))]
             aim=sum(p["aim"] for p in observations[-3:])/min(n,3)
             smooth.append(dict(d,kit_scores=dist,aim=aim,samples=n))
         return smooth

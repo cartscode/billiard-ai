@@ -66,7 +66,7 @@ def test_reject_invalid_rate(setup):
 @pytest.fixture(scope="module")
 def replay(setup):
     app,inputs,run,scenario,cycle,start,angle=setup
-    out=run/f"qa-{cycle}-{scenario}"
+    out=app.parent/f"qa-{cycle}-{scenario}"
     result=launch(app,inputs,"--starts",str(start),str(angle),"--seconds","2","--fps","6",
                   "--headless","--out",str(out))
     assert result.returncode==0,result.stderr[-1200:]

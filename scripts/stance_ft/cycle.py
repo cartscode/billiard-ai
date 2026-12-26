@@ -4,20 +4,25 @@ from pathlib import Path
 
 from ultralytics import YOLO
 
-root = Path("runs/arena_ft").resolve()
+base = Path("runs/arena_ft").resolve()
+root = Path(sys.argv[2]).resolve() if len(sys.argv)>2 else base
 i = int(sys.argv[1])
 size, lr, freeze, flip, seed = [
     (640, 0.00005, 10, 0, 73),
     (800, 0.00008, 10, 0, 84),
     (640, 0.0001, 6, 0.15, 95),
 ][i - 1]
+if len(sys.argv)>4:
+    config=json.loads(sys.argv[4])
+    size,lr,freeze=config["imgsz"],config["lr0"],config["freeze"]
 name = f"cycle{i}"
-data = str(root / "data/arena.yaml")
+if (root/name).exists(): raise FileExistsError(root/name)
+data = str(base / "data/arena.yaml")
 YOLO("models/arena-stance.pt").train(
     data=data,
     project=str(root),
     name=name,
-    epochs=5,
+    epochs=int(sys.argv[3]) if len(sys.argv)>3 else 5,
     imgsz=size,
     batch=8,
     device=0,

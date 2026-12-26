@@ -100,3 +100,14 @@ The checkpoint records Ultralytics 8.4.253, YOLO26s, 960 px, batch 8, a 100-epoc
 The tracker samples about 10 frames per second. This branch matches yellow balls to nearby existing tracks before collapsing repeated labels. This can preserve two previously identified stationary balls during a temporary label mix-up. It cannot reconstruct an unobserved ball or establish the identity of two newly appearing balls with the same predicted label. Check real match video before relying on scoring.
 
 Run `python -m unittest -v test_local` for the standard-library regression tests.
+
+## Sharks match desk
+
+Start the Flask app from the project directory with python -m flask --app App run --port 5015 and open http://127.0.0.1:5015/. Keep one operator session per match. The former dashboard is at /legacy.
+
+1. Choose the source. For VDO.Ninja paste a viewer link containing ?view= and connect. Keep the desk tab open. Test angles before the match.
+2. Create a match. Select saved profiles or enter details and upload portraits. Leave automatic slots available for unique shirt matches. Show both jerseys from the side shortly before switching to overhead.
+3. Press Arm match before racking. Hold the top view through triangle removal. Verify names and use Start now if the lift is missed. Check scores and enter fouls that the camera cannot resolve.
+4. Use the label switches or clean mode. Open /desk/broadcast?mode=auto for live play and automatic breaks, or /desk/broadcast?mode=rotate for a continuous commercial. Export the match to Excel.
+
+Profiles, portraits, matches and the saved viewer ID stay in .local. Training runs locally. ChatGPT and Claude can suggest settings using the prompt handoff or separately configured API access. Check [training results and limitations](results/studio-training.md) before changing weights.

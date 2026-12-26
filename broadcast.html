@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sharks Arena · Broadcast</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#030a0e;color:#f4fbfc;font-family:Inter,Arial,sans-serif;overflow:hidden;--teal:#42efcd;--blue:#7cbfff}
+#show{position:absolute;inset:0;display:grid;place-items:center}
+main{width:min(100vw,177.78vh);aspect-ratio:16/9;position:relative;overflow:hidden;background:radial-gradient(ellipse at 20% 60%,#0d4549,transparent 48%),radial-gradient(ellipse at 92% 55%,#113246,transparent 50%),linear-gradient(130deg,#071b23,#030e17);container-type:inline-size;isolation:isolate}
+main:before{content:"";position:absolute;inset:-50%;background:repeating-linear-gradient(118deg,transparent 0 42px,#86fcee07 42px 43px);z-index:-1;animation:drift 24s linear infinite}
+@keyframes drift{to{transform:translateX(190px)}}@keyframes enter{from{opacity:0;transform:translateY(2cqw)}to{opacity:1;transform:none}}@keyframes fill{from{transform:scaleX(0)}}@keyframes wipe{from{transform:translateX(-120%) skewX(-25deg)}to{transform:translateX(500%) skewX(-25deg)}}
+header,footer,.line,.brand,.names,.num,.face,.stats,.empty{display:flex;align-items:center}
+header,footer{position:absolute;left:5%;right:5%;justify-content:space-between}
+header{top:5%;border-bottom:1px solid #84d9db48;padding-bottom:1.5cqw}footer{bottom:4%;border-top:1px solid #84d9db48;padding-top:1.3cqw}
+.brand{font-size:2.05cqw;font-weight:950;letter-spacing:-.07cqw;gap:.65cqw;font-style:italic}
+.brand svg{width:4.2cqw;fill:var(--teal)}b{color:var(--teal)}
+small,.tag{font-size:1.02cqw;letter-spacing:.18cqw;font-weight:700;text-transform:uppercase;color:#b4ced6}
+.tag{background:#34ebc71c;border:1px solid #46dfbd70;padding:.64cqw 1.1cqw;color:var(--teal);border-radius:.4cqw}
+section{position:absolute;inset:18% 5% 14%;animation:enter .5s ease-out}
+.names{justify-content:space-between;gap:1.6cqw;height:41%}
+.player{display:flex;align-items:center;gap:1.6cqw;width:38%;min-width:0}
+.player.right{flex-direction:row-reverse;text-align:right}
+.face{width:10cqw;height:13cqw;flex:none;border-bottom:.42cqw solid var(--accent);background:linear-gradient(130deg,#21424d,#0b1c24);justify-content:center;font-size:4cqw;font-weight:800;color:var(--accent);overflow:hidden;clip-path:polygon(13% 0,100% 0,100% 90%,87% 100%,0 100%,0 10%)}
+.face img{width:100%;height:100%;object-fit:cover;object-position:center 25%}
+.bio{min-width:0;flex:1}.bio small{color:var(--accent);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+h1,h2,p{margin:0}h2,h1{font-weight:900;line-height:1.04;letter-spacing:-.09cqw;text-transform:uppercase;overflow-wrap:anywhere;font-size:2.8cqw;margin:.55cqw 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+p{font-size:1.34cqw;color:#bdd4dc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.score{text-align:center;flex:none}.num{justify-content:center;font-weight:900;font-size:5cqw;gap:1cqw;font-variant-numeric:tabular-nums}
+.num i{font-size:2cqw;color:#6c909a}.num span{color:var(--blue)}
+.line{height:4.1cqw;gap:1.6cqw;font-variant-numeric:tabular-nums;border-bottom:1px solid #c0edff16}
+.line strong{font-size:2cqw;min-width:9cqw;text-align:center}.line small{text-align:center;min-width:16cqw;color:#e2eef1;letter-spacing:.09cqw}
+.track{flex:1;height:.52cqw;background:#a7cfd222;border-radius:1cqw}
+.track div{height:100%;background:var(--teal);border-radius:inherit;animation:fill .8s ease both;transform-origin:right;margin-left:auto}
+.track.alt div{background:var(--blue);transform-origin:left;margin:0}
+.hero{display:flex;align-items:center;gap:5cqw}.hero .face{width:29cqw;height:36cqw;font-size:10cqw}
+.hero h1{font-size:5.2cqw;line-height:1.06;margin:1.15cqw 0}.hero p{font-size:1.75cqw}.stats{gap:1.4cqw;margin-top:3.6cqw}.stats div{flex:1;border-top:.27cqw solid var(--accent);padding-top:1.05cqw}
+.stats strong{font-size:3.6cqw;display:block;margin-bottom:.7cqw}.stats small{font-size:.92cqw}
+.empty{flex-direction:column;justify-content:center;text-align:center}.empty h1{font-style:italic;font-size:7cqw;color:white}.empty p{font-size:1.7cqw}
+.ball{width:9cqw;aspect-ratio:1;display:grid;place-items:center;background:radial-gradient(circle at 25% 20%,#fff8,transparent 28%),linear-gradient(#e9edef 20%,#e4b436 20% 80%,#c2c8ce 80%);border-radius:50%;box-shadow:inset -1cqw -1cqw 2cqw #071c2888,0 1cqw 3cqw #0005;margin-bottom:2cqw}
+.ball span{border-radius:50%;background:#fff;color:#142022;display:grid;place-items:center;font-size:3cqw;font-weight:900;width:4.5cqw;height:4.5cqw}
+main:after{content:"";pointer-events:none;position:absolute;inset:0 auto 0 -10%;width:40%;background:linear-gradient(90deg,transparent,#6cf0db15,transparent);animation:wipe 1.25s ease-out both}
+nav{position:fixed;z-index:4;top:0;left:50%;transform:translateX(-50%);display:flex;gap:6px;padding:10px;background:#04151bf2;border-radius:0 0 14px 14px;transition:opacity .4s;opacity:0}
+nav.visible,nav:has(:focus-visible){opacity:1}button{color:#e8f3f4;border:1px solid #396173;background:#14313e;border-radius:6px;cursor:pointer;padding:8px 13px;white-space:nowrap}
+.active{background:#48e7cd;color:#061c23}#program{height:100%;width:100%;object-fit:contain;background:black}#program[hidden]{display:none}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head>
+<body><nav class="visible" aria-label="Broadcast controls"><button data-mode="auto">Auto</button><button data-mode="compare">Head to head</button><button data-mode="rotate">Rotate</button><button data-mode="solo">Spotlight</button><button id="next">Next</button><button id="fs">Fullscreen</button></nav>
+<div id="show"></div><img id="program" hidden alt="Match feed">
+<script>
+const $=id=>document.getElementById(id),q=new URLSearchParams(location.search),esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+let mode=q.get('mode')||'rotate',active=0,m=null,last='',running=false,seconds=null,timer,hide;
+const fmt=(x,k)=>x==null?'—':x+(k==='pot_pct'?'%':'')
+const metrics=[['shots','Shots'],['pot_pct','Pot rate'],['balls','Balls potted'],['best_run','Best run'],['fouls','Fouls']]
+function face(p){return '<div class="face">'+(p.photo?'<img alt="" src="/desk/photo/'+encodeURIComponent(p.photo)+'">':esc(p.name.trim().split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase()))+'</div>'}
+function bio(p,i,hero=false){
+ let h=hero?'h1':'h2',display=p.nickname||p.name;
+ return '<div class="bio"><small>'+esc([p.team||'Team '+'AB'[i%2],p.nationality].filter(Boolean).join(' · '))+'</small><'+h+' style="font-size:'+(display.length>18?(hero?3.5:1.95):(hero?5.2:2.8))+'cqw">'+esc(display)+'</'+h+'><p>'+esc([p.nickname?p.name:'',p.kit,p.identifier].filter(Boolean).join(' · '))+'</p></div>'
+}
+function render(){
+ const displayLive=mode==='auto'&&running&&m?.phase==='playing'&&seconds!=null
+ $('program').hidden=!displayLive;$('show').style.display=displayLive?'none':'grid'
+ if(displayLive){if(!$('program').hasAttribute('src'))$('program').src='/desk/program';last='';return}
+ $('program').removeAttribute('src')
+ let n=m?.players.length||0,idx=['rotate','auto'].includes(mode)?active%(n+n/2):active,solo=mode==='solo'||['rotate','auto'].includes(mode)&&idx>=n/2;
+ let sig=JSON.stringify([m,idx,mode]);if(sig===last)return;last=sig
+ let content='',heading='Coming up',foot='9-ball',phase=m?.winner!=null?'Final score':m?.phase==='break'?'Rack break':m?.phase==='preparing'?'Racking':m?.phase==='waiting'?'Up next':'Match stats'
+ if(!m)content='<section class="empty"><div class="ball"><span>9</span></div><h1>Sharks <b>Arena</b></h1><p>Match coverage begins shortly</p></section>'
+ else{
+ let players=m.players,st=m.stats
+ foot='Race to 13 &nbsp; / &nbsp; '+(n===4?'Scotch doubles':'Singles')+' &nbsp; / &nbsp; Rack '+m.rack
+ if(solo){
+ let i=(mode==='solo'?active:idx-n/2)%n,p=players[i]
+ heading='Player spotlight'
+ content='<section class="hero" style="--accent:var(--'+(i%2?'blue':'teal')+')">'+face(p)+bio(p,i,true).slice(0,-6)+'<div class="stats">'+metrics.slice(0,4).map(([k,l])=>'<div><strong>'+fmt(st[i][k],k)+'</strong><small>'+l+'</small></div>').join('')+'</div></div></section>'
+ }else{
+ let a=2*(idx%(n/2)),b=a+1
+ heading='Head to head'
+ let person=i=>'<div class="player '+(i%2?'right':'')+'" style="--accent:var(--'+(i%2?'blue':'teal')+')">'+face(players[i])+bio(players[i],i)+'</div>'
+ content='<section><div class="names">'+person(a)+'<div class="score"><div class="num"><b>'+m.score[0]+'</b><i>–</i><span>'+m.score[1]+'</span></div><small>Racks</small></div>'+person(b)+'</div>'+metrics.map(([k,l])=>{
+ let x=st[a][k],y=st[b][k],max=k==='pot_pct'?100:Math.max(x,y,1)
+ return '<div class="line"><strong>'+fmt(x,k)+'</strong><div class="track"><div style="width:'+100*x/max+'%"></div></div><small>'+l+'</small><div class="track alt"><div style="width:'+100*y/max+'%"></div></div><strong>'+fmt(y,k)+'</strong></div>'}).join('')+'</section>'
+ }}
+ $('show').innerHTML='<main><header><div class="brand"><svg viewBox="0 0 64 45"><path d="M2 35Q23 30 25 4Q50 9 57 32L42 28L48 34Q30 29 2 35M2 41Q27 31 60 38Q41 37 31 43Z"/></svg>SHARKS <b>ARENA</b></div><span class="tag">'+heading+'</span></header>'+content+'<footer><small>'+foot+'</small><small><b>●</b> &nbsp; '+(m?phase:'Standby')+'</small></footer></main>'
+}
+function controls(){document.querySelector('nav').classList.add('visible');clearTimeout(hide);hide=setTimeout(()=>document.querySelector('nav').classList.remove('visible'),2500)}
+function setMode(next){mode=next;active=0;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));render();controls()}
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode))
+$('next').onclick=()=>{active++;render()};$('fs').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
+$('program').onerror=()=>$('program').removeAttribute('src');document.addEventListener('mousemove',controls);document.addEventListener('dblclick',()=>$('fs').click())
+setInterval(()=>{if(m&&(mode==='rotate'||mode==='auto'&&m.phase!=='playing'||mode==='compare'&&m.players.length===4)){active++;render()}},9000)
+async function update(){
+ try{let r=await fetch('/desk/state?id='+encodeURIComponent(q.get('id')||'')),d=await r.json();m=d.match;running=d.running&&!q.get('id');seconds=d.seconds;render()}catch{running=false;render()}
+}
+setMode(mode);update();setInterval(update,750)
+</script></body></html>

@@ -40,12 +40,13 @@ nav{position:fixed;z-index:4;top:0;left:50%;transform:translateX(-50%);display:f
 nav.visible,nav:has(:focus-visible){opacity:1}button{color:#e8f3f4;border:1px solid #396173;background:#14313e;border-radius:6px;cursor:pointer;padding:8px 13px;white-space:nowrap}
 .active{background:#48e7cd;color:#061c23}#program{height:100%;width:100%;object-fit:contain;background:black}#program[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+#liveInfo{position:fixed;bottom:2.8%;left:4%;max-width:92%;z-index:2;background:#061820ee;color:white;border-left:4px solid #48e7cd;padding:.7em 1em;border-radius:5px;font-size:clamp(12px,1.2vw,24px);line-height:1.5;pointer-events:none}#liveInfo strong{color:#48e7cd}#liveInfo[hidden]{display:none}
 </style></head>
 <body><nav class="visible" aria-label="Broadcast controls"><button data-mode="auto">Auto</button><button data-mode="compare">Head to head</button><button data-mode="rotate">Rotate</button><button data-mode="solo">Spotlight</button><button id="next">Next</button><button id="fs">Fullscreen</button></nav>
-<div id="show"></div><img id="program" hidden alt="Match feed">
+<div id="show"></div><div id="liveInfo" hidden></div><img id="program" hidden alt="Match feed">
 <script>
 const $=id=>document.getElementById(id),q=new URLSearchParams(location.search),esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
-let mode=q.get('mode')||'rotate',active=0,m=null,last='',running=false,seconds=null,timer,hide;
+let clean=false,mode=q.get('mode')||'rotate',active=0,m=null,last='',running=false,seconds=null,timer,hide;
 const fmt=(x,k)=>x==null?'—':x+(k==='pot_pct'?'%':'')
 const metrics=[['shots','Shots'],['pot_pct','Pot rate'],['balls','Balls potted'],['best_run','Best run'],['fouls','Fouls']]
 function face(p){return '<div class="face">'+(p.photo?'<img alt="" src="/desk/photo/'+encodeURIComponent(p.photo)+'">':esc(p.name.trim().split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase()))+'</div>'}
@@ -54,8 +55,18 @@ function bio(p,i,hero=false){
  return '<div class="bio"><small>'+esc([p.team||'Team '+'AB'[i%2],p.nationality].filter(Boolean).join(' · '))+'</small><'+h+' style="font-size:'+(display.length>18?(hero?3.5:1.95):(hero?5.2:2.8))+'cqw">'+esc(display)+'</'+h+'><p>'+esc([p.nickname?p.name:'',p.kit,p.identifier].filter(Boolean).join(' · '))+'</p></div>'
 }
 function render(){
+ document.body.style.setProperty('--teal',({blue:'#70c3ff',gold:'#ffd168',teal:'#42efcd'})[m?.settings?.accent]||'#42efcd')
  const displayLive=mode==='auto'&&running&&m?.phase==='playing'&&seconds!=null
  $('program').hidden=!displayLive;$('show').style.display=displayLive?'none':'grid'
+ const recent=m?.shots.at(-1)
+ $('liveInfo').hidden=!displayLive||clean
+ if(displayLive&&!clean){
+  const player=m.players[m.current]
+  const names=m.players.map(p=>p.nickname||p.name)
+  const side=i=>names.filter((_,j)=>j%2===i).join(' / ')
+  const lastShot=recent?['#'+m.shots.length,recent.player,recent.result,recent.balls?'Potted '+recent.balls:'',recent.review?'Review pending':''].filter(Boolean).join(' · '):'Opening shot'
+  $('liveInfo').innerHTML='<strong>'+esc(side(0))+' &nbsp; '+m.score.join(' – ')+' &nbsp; '+esc(side(1))+'</strong> &nbsp; Rack '+m.rack+' · '+esc(player.nickname||player.name)+(m.hand?' · Ball in hand':'')+'<br>'+esc(lastShot)+' &nbsp; | &nbsp; On table '+m.remaining.join(' ')
+ }
  if(displayLive){if(!$('program').hasAttribute('src'))$('program').src='/desk/program';last='';return}
  $('program').removeAttribute('src')
  let n=m?.players.length||0,idx=['rotate','auto'].includes(mode)?active%(n+n/2):active,solo=mode==='solo'||['rotate','auto'].includes(mode)&&idx>=n/2;
@@ -64,7 +75,8 @@ function render(){
  if(!m)content='<section class="empty"><div class="ball"><span>9</span></div><h1>Sharks <b>Arena</b></h1><p>Match coverage begins shortly</p></section>'
  else{
  let players=m.players,st=m.stats
- foot='Race to 13 &nbsp; / &nbsp; '+(n===4?'Scotch doubles':'Singles')+' &nbsp; / &nbsp; Rack '+m.rack
+ foot=(m.venue?esc(m.venue.slice(0,22))+' · ':'')+'Race to 13 &nbsp; / &nbsp; '+(n===4?'Scotch doubles':'Singles')+' &nbsp; / &nbsp; Rack '+m.rack
+ if(recent)foot+=' &nbsp; / &nbsp; #'+m.shots.length+' · '+esc(recent.result)+(recent.balls?' · '+esc(recent.balls):'')
  if(solo){
  let i=(mode==='solo'?active:idx-n/2)%n,p=players[i]
  heading='Player spotlight'
@@ -84,9 +96,9 @@ function setMode(next){mode=next;active=0;document.querySelectorAll('[data-mode]
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode))
 $('next').onclick=()=>{active++;render()};$('fs').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
 $('program').onerror=()=>$('program').removeAttribute('src');document.addEventListener('mousemove',controls);document.addEventListener('dblclick',()=>$('fs').click())
-setInterval(()=>{if(m&&(mode==='rotate'||mode==='auto'&&m.phase!=='playing'||mode==='compare'&&m.players.length===4)){active++;render()}},9000)
+let rotated=Date.now();setInterval(()=>{if(Date.now()-rotated<1000*(m?.settings?.rotation||9))return;rotated=Date.now();if(m&&(mode==='rotate'||mode==='auto'&&m.phase!=='playing'||mode==='compare'&&m.players.length===4)){active++;render()}},500)
 async function update(){
- try{let r=await fetch('/desk/state?id='+encodeURIComponent(q.get('id')||'')),d=await r.json();m=d.match;running=d.running&&!q.get('id');seconds=d.seconds;render()}catch{running=false;render()}
+ try{let r=await fetch('/desk/state?id='+encodeURIComponent(q.get('id')||'')),d=await r.json();m=d.match;clean=!!d.labels?.clean;running=d.running&&!q.get('id');seconds=d.seconds;render()}catch{running=false;render()}
 }
 setMode(mode);update();setInterval(update,750)
 </script></body></html>

@@ -103,11 +103,29 @@ Run `python -m unittest -v test_local` for the standard-library regression tests
 
 ## Sharks match desk
 
-Start the Flask app from the project directory with python -m flask --app App run --port 5015 and open http://127.0.0.1:5015/. Keep one operator session per match. The former dashboard is at /legacy.
+Run `python -m flask --app App run --port 5015` from the project directory. Open [the desk](http://127.0.0.1:5015/) in one operator tab. Additional displays should use the broadcast links. The original dashboard is at /legacy. A running process must load the new backend before it can show the wizard. Keep different server instances on separate data stores.
 
-1. Choose the source. For VDO.Ninja paste a viewer link containing ?view= and connect. Keep the desk tab open. Test angles before the match.
-2. Create a match. Select saved profiles or enter details and upload portraits. Leave automatic slots available for unique shirt matches. Show both jerseys from the side shortly before switching to overhead.
-3. Press Arm match before racking. Hold the top view through triangle removal. Verify names and use Start now if the lift is missed. Check scores and enter fouls that the camera cannot resolve.
-4. Use the label switches or clean mode. Open /desk/broadcast?mode=auto for live play and automatic breaks, or /desk/broadcast?mode=rotate for a continuous commercial. Export the match to Excel.
+### Match setup
 
-Profiles, portraits, matches and the saved viewer ID stay in .local. Training runs locally. ChatGPT and Claude can suggest settings using the prompt handoff or separately configured API access. Check [training results and limitations](results/studio-training.md) before changing weights.
+1. Choose the venue, table, recording, camera, manual scoring or VDO.Ninja viewer link. For VDO.Ninja, connect and keep the tab open.
+2. Test the connection and camera angles. The 100-frame diagnostic reports view and detection coverage.
+3. Use six stable overhead pocket positions or leave automatic calibration enabled. Check again after changing the zoom or table framing.
+4. Choose a ball model, target FPS, device, inference size, motion and pocket thresholds, camera switching, shirt and aiming thresholds and local clips. The device and source determine the achieved frame rate.
+5. Show both players from the side and detect jerseys. If the angle is unclear, turn off automatic assignment and select players manually.
+6. Check names, player IDs, shirts, portraits and sides. Save new profiles if desired.
+7. Confirm and lock the lineup. Returning to profile editing requires another confirmation.
+8. Review Sharks race-to-13 rules and select the opening shot. Choose In progress for mid-rack footage.
+9. Configure labels, clean output, broadcast accent and rotation. Open /desk/broadcast?mode=auto for live play and automatic breaks or /desk/broadcast?mode=rotate for a continuous commercial.
+10. Check the lineup, camera status, calibration, opening and model settings.
+11. Arm the match before the lift. Use Start now if a lift was missed. With triangle start disabled, start scoring immediately.
+12. Monitor the live table, numbered balls, shot log and review count. Use Arrange layout to move panels, then Done arranging. The layout saves locally.
+
+### Review and records
+
+A camera start creates a provisional log row. The end updates that row. Uncertain calls are provisionally scored and flagged for operator review. Open the row and choose Accept call or Mark safety for a non-break miss. Both misses and safeties stay in history. A safety never increases the miss count. Use Undo last event before replacing a wrong final call. Confirm last unconfirmed shot can resolve an interrupted latest event. Add shot records a missed detection. Check the score and remaining balls after corrections.
+
+Camera shots can include a local screenshot, timed JPEG replay (up to 180 frames), motion paths, estimated contact, shot duration and mean detected-ball confidence. This confidence measures object detections, not the probability that the referee decision is correct. Manually entered shots have no camera replay. The referee inventory suppresses pocketed balls until an undo, respot or next rack.
+
+Reports opens saved matches and six-sheet Excel exports. The Players page manages profiles and career records. Settings saves venue and table presets in this browser and supports JSON import and export. Exports omit viewer links, credentials, matches and portraits. The source link stays local. Keep local clip storage under review and disable it in detection settings when unnecessary.
+
+Training uses the local GPU. ChatGPT and Claude may assist with settings through the prompt handoff or separately configured API access. Experimental model runs stay under runs. See the [wizard evaluation](results/wizard-evaluation.md) and [earlier configuration audit](results/desk-configuration.md).

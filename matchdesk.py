@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from flask import Blueprint, Response, abort, jsonify, request, send_file
 
+from desk_config import NUMBERS, CHOICES, DEFAULTS, settings
 from referee import FOULS, score
 
 bp = Blueprint("desk", __name__, url_prefix="/desk")
@@ -61,6 +62,10 @@ def set_phase(m, phase):
 def persist(m):
     state = score(m)
     save(STORE / (m["key"] + ".json"), m)
+    if active_config.get("key") == m["key"]:
+        active_config["remaining"] = (
+            tuple(state["remaining"]) if state["winner"] is None else ()
+        )
     if state["winner"] is not None:
         stop.set()
     return state
@@ -70,6 +75,8 @@ def append(m, e):
     state = score(m)
     if state["winner"] is not None:
         raise ValueError("Match complete")
+    if e.get("source") == "Camera" and not m.get("auto_assign", True):
+        e["source"] = "Turn order"
     if e.get("source") == "Camera":
         found = [
             i
@@ -129,7 +136,7 @@ def on_rack(key, event, t, colors):
         m = load(key)
         if not m or stop.is_set():
             return
-        if not m["events"]:
+        if not m.get("locked_at") and not m["events"] and m.get("auto_assign", True):
             identify(m, colors)
         if event == "lifted":
             m.setdefault("started_at", t)
@@ -137,6 +144,29 @@ def on_rack(key, event, t, colors):
         set_phase(m, "playing" if event == "lifted" else "preparing")
         m["observed"] = colors
         persist(m)
+
+
+def camera_event(m, e):
+    """Persist starts immediately. Only a matching finish can score the shot."""
+    e.setdefault("recorded_at", datetime.now().isoformat(timespec="seconds"))
+    if m.get("phase", "playing") != "playing" or score(m)["winner"] is not None:
+        return
+    events = m["events"]
+    if e.get("pending"):
+        events.append(e)
+        persist(m)
+        return
+    if e.get("capture_id"):
+        if (
+            not events
+            or not events[-1].get("pending")
+            or events[-1]["capture_id"] != e["capture_id"]
+        ):
+            return  # An operator has already resolved or undone this shot.
+        events.pop()
+    if m.pop("push_pending", False):
+        e["kind"] = "Push-out"
+    append(m, e)
 
 
 def capture(config, key):
@@ -162,16 +192,10 @@ def capture(config, key):
             )
 
     def record(e):
-        if diagnostic:
+        if diagnostic or not key:
             return
         with lock:
-            if stop.is_set():
-                return
-            m = load(key)
-            if m.pop("push_pending", False):
-                e["kind"] = "Push-out"
-            if m.get("phase", "playing") == "playing":
-                append(m, e)
+            camera_event(load(key), e)
 
     status = (
         "Angle check complete" if diagnostic else "Stopped" if key else "Scan complete"
@@ -238,6 +262,21 @@ def receive():
     return "", 204
 
 
+@bp.get("/config")
+def configuration():
+    return jsonify(numbers=NUMBERS, choices=CHOICES, defaults=DEFAULTS)
+
+
+@bp.get("/media/<key>/<clip>/<int:index>")
+def media(key, clip, index):
+    if not all(re.fullmatch("[0-9a-f]{32}", s) for s in (key, clip)) or index >= 180:
+        abort(404)
+    path = STORE / "media" / key / clip / f"{index}.jpg"
+    if not path.is_file():
+        abort(404)
+    return send_file(path, mimetype="image/jpeg", max_age=86400)
+
+
 @bp.get("/state")
 def state():
     with lock:
@@ -265,6 +304,8 @@ def state():
         return jsonify(
             **info,
             labels=labels,
+            confirmation_required=True,
+            guided=True,
             kits=list(session["crops"]),
             profiles=read(STORE / "profiles.json", []),
             history=history,
@@ -400,11 +441,35 @@ def action():
                 if session["running"]:
                     raise ValueError("Stop the active feed first")
                 cfg = sources(d)
+                cfg["settings"] = settings(d.get("settings", {}))
+                points = d.get("calibration")
+                if points is not None:
+                    if (
+                        not isinstance(points, list)
+                        or len(points) != 6
+                        or not all(
+                            isinstance(p, list)
+                            and len(p) == 2
+                            and all(type(x) in (int, float) and 0 <= x <= 1 for x in p)
+                            for p in points
+                        )
+                    ):
+                        raise ValueError("Expected six calibrated pockets")
+                    cfg["calibration"] = points
                 cfg["diagnostic"] = op == "diagnostic"
                 key = None
                 if op == "start":
                     if len(d["players"]) not in (2, 4):
                         raise ValueError("Choose singles or doubles")
+                    if d.get("confirmed") is not True:
+                        raise ValueError(
+                            "Review and confirm the players before starting"
+                        )
+                    if any(
+                        not isinstance(row.get("name"), str) or not row["name"].strip()
+                        for row in d["players"]
+                    ):
+                        raise ValueError("Select or name every player before locking")
                     armed = bool(
                         d.get("arm") and cfg["sources"] and d.get("break_start", True)
                     )
@@ -412,7 +477,13 @@ def action():
                     m = dict(
                         key=key,
                         date=datetime.now().strftime("%Y-%m-%d %H:%M"),
-                        players=register(d["players"], armed),
+                        auto_assign=bool(d.get("auto_assign", True)),
+                        settings=cfg["settings"],
+                        calibration=points,
+                        venue=str(d.get("venue", ""))[:80],
+                        table=str(d.get("table", ""))[:40],
+                        players=register(d["players"]),
+                        locked_at=datetime.now().isoformat(timespec="seconds"),
                         phase="waiting" if armed else "playing",
                         armed=armed,
                         events=[],
@@ -428,15 +499,25 @@ def action():
                     if not m or score(m)["winner"] is not None:
                         raise ValueError("Choose a current match")
                     key = m["key"]
+                    cfg["settings"] = settings(m.get("settings", {}))
+                    if d.get("sources") == m.get("source") and m.get("calibration"):
+                        cfg["calibration"] = m["calibration"]
                 if cfg["sources"]:
                     if key:
                         cfg["phase"] = m.get("phase", "playing")
                         cfg["key"] = key
+                        cfg["media_root"] = STORE / "media" / key
+                        cfg["remaining"] = tuple(score(m)["remaining"])
                     global active_config
                     active_config = cfg
                     stop.clear()
                     session.clear()
-                    session.update(running=True, status="Loading models", crops={})
+                    session.update(
+                        running=True,
+                        status="Loading models",
+                        crops={},
+                        target_fps=cfg["settings"]["fps"],
+                    )
                     if "receiver" in cfg:
                         session.update(
                             receiver=cfg["receiver"],
@@ -463,7 +544,13 @@ def action():
             if op == "play" and s["winner"] is None:
                 set_phase(m, "playing")
                 m.setdefault("started_at", session.get("seconds", 0))
+            elif op == "auto_assign":
+                if type(d.get("enabled")) is not bool:
+                    raise ValueError("Choose automatic or manual assignment")
+                m["auto_assign"] = d["enabled"]
             elif op == "assign":
+                if m.get("locked_at") or s["shots"]:
+                    raise ValueError("Player identities are locked for this match")
                 i = int(d["player"])
                 if i not in range(len(m["players"])):
                     raise ValueError("Invalid player")
@@ -482,11 +569,50 @@ def action():
                 ):
                     raise ValueError("Choose a different profile")
                 m["players"][i] = profile
+            elif op == "review":
+                index = int(d["index"])
+                if (
+                    not 0 <= index < len(events)
+                    or events[index].get("pending")
+                    or "turn" in events[index]
+                    or events[index].get("pass")
+                ):
+                    raise ValueError("Select a completed shot")
+                original = events[index]
+                if original.get("reviewed"):
+                    raise ValueError("Shot already reviewed")
+                decision = d.get("decision")
+                row = next(r for r in s["shots"] if r["event_index"] == index)
+                if decision == "Safety":
+                    if row["result"] != "Miss" or row["shot"] == "Break":
+                        raise ValueError(
+                            "Only a non-break miss can be marked as safety"
+                        )
+                    events[index] = dict(original, kind="Safety", reviewed=True)
+                elif decision == "Accept":
+                    events[index] = dict(original, reviewed=True)
+                else:
+                    raise ValueError("Invalid review")
+                m["edits"].append(
+                    dict(
+                        action=decision,
+                        event=json.dumps(original),
+                        number=row["number"],
+                        at=datetime.now().isoformat(timespec="seconds"),
+                    )
+                )
             elif op == "undo":
                 if not events:
                     raise ValueError("No events")
                 set_phase(m, "playing")
-                m["edits"].append(dict(action="Undo", event=json.dumps(events.pop())))
+                m["edits"].append(
+                    dict(
+                        action="Undo",
+                        event=json.dumps(events.pop()),
+                        number=len(s["shots"]),
+                        at=datetime.now().isoformat(timespec="seconds"),
+                    )
+                )
                 m["push_pending"] = False
             elif op == "push" and s["push"]:
                 m["push_pending"] = not m.get("push_pending", False)
@@ -508,7 +634,10 @@ def action():
                 e = dict(
                     kind=kind,
                     pots=pots,
-                    time=session.get("seconds"),
+                    time=session.get("seconds")
+                    if session.get("status") != "Manual scoring"
+                    else None,
+                    recorded_at=datetime.now().isoformat(timespec="seconds"),
                     first=d.get("first"),
                     rails=d.get("rails"),
                 )
@@ -516,6 +645,22 @@ def action():
                     raise ValueError("Invalid contact")
                 if e["rails"] is not None and e["rails"] not in range(11):
                     raise ValueError("Invalid rail count")
+                if d.get("resolve"):
+                    if (
+                        not events
+                        or not events[-1].get("pending")
+                        or events[-1]["capture_id"] != d["resolve"]
+                    ):
+                        raise ValueError("Shot changed. Review the latest shot first.")
+                    original = events.pop()
+                    e.update(
+                        time=original["time"],
+                        source="Manual review",
+                        aim=original.get("aim"),
+                    )
+                    m["edits"].append(
+                        dict(action="Reviewed", event=json.dumps(original))
+                    )
                 m["push_pending"] = False
                 append(m, e)
                 return jsonify(ok=True)
@@ -565,13 +710,16 @@ def excel(key):
             dict(
                 date=m["date"],
                 format="Singles" if len(m["players"]) == 2 else "Scotch doubles",
+                locked_at=m.get("locked_at"),
+                venue=m.get("venue"),
+                table=m.get("table"),
                 race_to=13,
                 team_A=s["score"][0],
                 team_B=s["score"][1],
                 winner="AB"[s["winner"]] if s["winner"] is not None else "In progress",
             )
         ],
-        "date format race_to team_A team_B winner".split(),
+        "date format race_to team_A team_B winner locked_at venue table".split(),
     )
     rows = [
         dict(
@@ -586,7 +734,7 @@ def excel(key):
     sheet(
         "Shot Log",
         s["shots"],
-        "rack player id time shot lowest first rails balls result review source seconds aim".split(),
+        "rack player id time shot lowest first rails balls result review source seconds aim number foul respot team jersey identifier score_after next_player ball_in_hand score_before duration confidence reviewed recorded_at".split(),
     )
     sheet(
         "Fouls",
@@ -596,7 +744,7 @@ def excel(key):
     sheet(
         "Decisions",
         s["shots"] + m["edits"],
-        "rack player time source result review action event".split(),
+        "rack player time source result review action event number at".split(),
     )
     buf = io.BytesIO()
     book.save(buf)

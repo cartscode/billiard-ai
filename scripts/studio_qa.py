@@ -4,6 +4,7 @@ Run from the project root with python -m scripts.studio_qa 1 (or 2, 3).
 
 import io
 import json
+import os
 import sys
 import tempfile
 import time
@@ -74,7 +75,7 @@ def run(cycle, root):
     assert set(report["jerseys"]) == {"lime", "yellow"}
     c.post("/desk/labels", json={"clean": True})
     assert state()["labels"]["clean"]
-    post("start", sources=[top], start=21, arm=True, players=players)
+    post("start", confirmed=True, sources=[top], start=21, arm=True, players=players)
     report["phases"] = wait(28)
     m = state()["match"]
     report["lift_seconds"] = m.get("started_at")
@@ -82,11 +83,24 @@ def run(cycle, root):
     assert report["phases"] == ["waiting", "preparing", "playing"]
     assert 25.5 <= m["started_at"] <= 27.5 and not m["shots"]
     c.post("/desk/labels", json={"clean": False, "paths": True, "confidence": True})
-    post("start", sources=[top], start=197, break_start=False, players=players)
+    post(
+        "start",
+        confirmed=True,
+        sources=[top],
+        start=197,
+        break_start=False,
+        players=players,
+    )
     wait(206)
     m = state()["match"]
     assert len(m["shots"]) == 1 and m["shots"][0]["balls"] == "1"
-    report["pot_at"] = m["shots"][0]["time"]
+    shot = m["shots"][0]
+    report["pot_at"] = shot["time"]
+    assert shot["clip"] and shot["duration"] > 0 and shot["confidence"] > 0
+    assert c.get(f"/desk/media/{m['key']}/{shot['clip']}/0").mimetype == "image/jpeg"
+    report["frames_saved"] = len(shot["clip_times"])
+    report["measured_fps"] = state()["metrics"]["fps"]
+    assert shot["paths"] and "1" == shot["balls"]
     post("shot", key=m["key"], kind="Scratch", pots=[9])
     assert state()["match"]["hand"] and 9 in state()["match"]["remaining"]
     post("shot", key=m["key"], kind="Legal", pots=[9])
@@ -102,7 +116,7 @@ def run(cycle, root):
 
 if __name__ == "__main__":
     cycle = int(sys.argv[1])
-    root = Path("runs/broadcast30")
+    root = Path(os.getenv("STANCE_ROOT", "runs/broadcast30"))
     weight = root / f"cycle{cycle}" / "weights/best.pt"
     original = arena_capture.YOLO
     with tempfile.TemporaryDirectory() as temp:

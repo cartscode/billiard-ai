@@ -46,7 +46,10 @@ def test_profile_photo_career(client):
         ),
     ).json
     assert client.get("/desk/state").json["profiles"] == [a]
-    client.post("/desk/action", json=dict(op="start", players=[a, dict(name="B")]))
+    client.post(
+        "/desk/action",
+        json=dict(op="start", confirmed=True, players=[a, dict(name="B")]),
+    )
     m = client.get("/desk/state").json["match"]
     key = m["key"]
     assert m["players"][0] == a
@@ -103,7 +106,8 @@ def test_labels_and_source(client, tmp_path, monkeypatch):
 
 def test_manual_break_resume(client):
     client.post(
-        "/desk/action", json=dict(op="start", players=[{"name": "A"}, {"name": "B"}])
+        "/desk/action",
+        json=dict(op="start", confirmed=True, players=[{"name": "A"}, {"name": "B"}]),
     )
 
     def state():
@@ -166,3 +170,185 @@ def test_cloud_requires_configuration(client, monkeypatch):
         ).status_code
         == 400
     )
+
+
+def test_assignment_control_and_camera_review(client, monkeypatch):
+    monkeypatch.setattr(desk, "view_id", lambda: "demo")
+    monkeypatch.setattr(desk, "capture", lambda *args: None)
+
+    def action(op, **data):
+        return client.post("/desk/action", json={"op": op, **data})
+
+    assert (
+        action(
+            "start",
+            confirmed=True,
+            players=[dict(name="A", kit="lime"), dict(name="B", kit="yellow")],
+            sources=["vdo"],
+            arm=True,
+            auto_break=True,
+            auto_assign=False,
+        ).status_code
+        == 200
+    )
+    m = desk.load()
+    key = m["key"]
+    desk.on_rack(key, "lifted", 1, ["yellow", "lime"])
+    m = desk.load()
+    assert m["phase"] == "playing" and not m["auto_assign"]
+    start = dict(pending=True, capture_id="one", time=2, source="Camera")
+    desk.camera_event(m, start)
+    assert desk.score(desk.load())["breaking"]
+    finish = dict(
+        capture_id="one",
+        source="Camera",
+        kind="Auto",
+        pots=[1],
+        first=1,
+        kit="yellow",
+        time=2,
+    )
+    desk.camera_event(m, finish.copy())
+    desk.camera_event(m, finish.copy())
+    s = desk.score(desk.load())
+    assert len(s["shots"]) == 1 and s["shots"][0]["player"] == "A"
+    assert action("auto_assign", key=key, enabled=True).status_code == 200
+    m = desk.load()
+    desk.camera_event(m, dict(start, capture_id="two", time=5))
+    desk.camera_event(m, dict(finish, capture_id="two", first=2, pots=[2], time=5))
+    assert desk.score(m)["shots"][-1]["player"] == "B"
+    desk.camera_event(m, dict(start, capture_id="three", time=9))
+    s = desk.score(desk.load())
+    assert s["shots"][-1]["result"] == "Unconfirmed" and s["current"] == 1
+    assert (
+        action("shot", key=key, resolve="three", kind="Scratch", pots=[9]).status_code
+        == 200
+    )
+    s = desk.score(desk.load())
+    assert s["hand"] and s["shots"][-1]["respot"] and s["shots"][-1]["time"] == 9
+    assert [r["number"] for r in s["shots"]] == [1, 2, 3]
+    assert action("shot", key=key, resolve="three", kind="Scratch").status_code == 400
+
+
+def test_operator_lock_and_table_inventory(client, monkeypatch):
+    from arena_capture import StreamTracker, active_detections
+
+    players = [dict(name="Green", kit="lime"), dict(name="Gold", kit="yellow")]
+
+    def post(op, **kw):
+        return client.post("/desk/action", json=dict(op=op, **kw))
+
+    assert post("start", players=players).status_code == 400
+    assert post("start", players=[{}, {}], confirmed=True).status_code == 400
+    assert desk.load() is None
+    assert post("start", players=players, confirmed=True).status_code == 200
+    m = desk.load()
+    assert m["locked_at"]
+    key = m["key"]
+    desk.active_config["key"] = key
+    assert (
+        post("assign", key=key, player=0, id=m["players"][1]["id"]).status_code == 400
+    )
+    profile = client.post("/desk/profile", json=dict(name="Third", kit="red")).json
+    assert post("assign", key=key, player=0, id=profile["id"]).status_code == 400
+    desk.on_rack(key, "lifted", 4, ["yellow", "lime"])
+    assert desk.load()["players"] == m["players"]
+    tr = StreamTracker()
+    detections = [
+        {"class": name} for name in ("1_ball", "9_ball", "cue_ball", "pocket")
+    ]
+
+    def names():
+        return [
+            x["class"]
+            for x in active_detections(tr, detections, desk.active_config["remaining"])
+        ]
+
+    tr.tracks["1_ball"] = object()
+    tr.rest["1_ball"] = (0, 0)
+    assert post("shot", key=key, kind="Legal", pots=[1]).status_code == 200
+    assert names() == ["9_ball", "cue_ball", "pocket"]
+    assert "1_ball" not in tr.tracks and not tr.rest
+    assert post("undo", key=key).status_code == 200 and "1_ball" in names()
+    assert post("shot", key=key, kind="Scratch", pots=[1, 9]).status_code == 200
+    assert "9_ball" in names() and "1_ball" not in names()
+    assert post("shot", key=key, kind="Legal", pots=[9]).status_code == 200
+    assert "1_ball" in names()
+    s = desk.score(desk.load())
+    assert s["shots"][0]["ball_in_hand"] and s["shots"][1]["score_after"] == "0 - 1"
+    assert s["shots"][0]["jersey"] == "lime" and s["shots"][1]["next_player"] == "Gold"
+
+
+def test_guided_desk_config(client):
+    config = client.get("/desk/config").json
+    assert config["choices"]["fps"][1] == [5, 10, 15, 20, 30, 60]
+    assert config["defaults"]["fps"] == 10
+
+    def start(**kw):
+        return client.post(
+            "/desk/action",
+            json=dict(
+                op="start",
+                confirmed=True,
+                players=[dict(name="A"), dict(name="B")],
+                **kw,
+            ),
+        )
+
+    for bad in (
+        {"fps": 120},
+        {"device": "other"},
+        {"model": "../x"},
+        {"still_speed": 0.04, "move_speed": 0.02},
+        {"start_frames": 1.5},
+        {"confidence": False},
+    ):
+        assert start(settings=bad).status_code == 400
+    assert start(calibration=[[1, 2]] * 6).status_code == 400
+    assert desk.load() is None
+    assert (
+        start(
+            settings={"fps": 20, "size": "960", "jersey": 0.8},
+            venue="test venue",
+            table="4",
+        ).status_code
+        == 200
+    )
+    m = desk.load()
+    assert m["settings"]["fps"] == 20 and m["settings"]["jersey"] == 0.8
+    assert m["settings"]["size"] == "960" and m["table"] == "4"
+    assert client.get("/desk/media/foo/bogus/0").status_code == 404
+
+
+def test_review_safety_separate_from_miss(client):
+    def post(op, **args):
+        return client.post("/desk/action", json={"op": op, **args})
+
+    post(
+        "start",
+        confirmed=True,
+        players=[dict(name="A"), dict(name="B")],
+        break_start=False,
+    )
+    key = desk.load()["key"]
+    assert post("shot", key=key, kind="Auto", pots=[]).status_code == 200
+    assert (
+        post("shot", key=key, kind="Safety", first=1, rails=1, pots=[]).status_code
+        == 200
+    )
+    assert post("shot", key=key, kind="Legal", pots=[]).status_code == 200
+    s = desk.score(desk.load())
+    assert [r["result"] for r in s["shots"]] == ["Miss", "Safety", "Miss"]
+    assert s["stats"][1]["safeties"] == 1 and s["stats"][1]["misses"] == 0
+    assert post("review", key=key, index=0, decision="Safety").status_code == 200
+    assert post("review", key=key, index=0, decision="Safety").status_code == 400
+    m = desk.load()
+    s = desk.score(m)
+    assert s["stats"][0]["safeties"] == s["stats"][0]["misses"] == 1
+    assert (
+        len(s["shots"]) == 3
+        and s["shots"][0]["reviewed"]
+        and not s["shots"][0]["review"]
+    )
+    assert m["edits"][-1]["action"] == "Safety"
+    assert post("review", key=key, index=50, decision="Accept").status_code == 400

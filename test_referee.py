@@ -96,7 +96,9 @@ def test_export_and_undo(tmp_path, monkeypatch):
         return c.get("/desk/state").json["match"]
 
     m = post(
-        "start", players=[dict(name="=A1", kit="lime"), dict(name="B", kit="yellow")]
+        "start",
+        confirmed=True,
+        players=[dict(name="=A1", kit="lime"), dict(name="B", kit="yellow")],
     )
     key = m["key"]
     post("shot", key=key, kind="Scratch", pots=[9])
@@ -107,7 +109,7 @@ def test_export_and_undo(tmp_path, monkeypatch):
     assert len(book.sheetnames) == 6 and book["Fouls"]["E2"].value == "Scratch"
     assert book["Player Statistics"]["A2"].data_type == "s"
     assert book["Decisions"]["G3"].value == "Undo"
-    new = post("start", players=m["players"])
+    new = post("start", confirmed=True, players=m["players"])
     assert new["players"] == m["players"] and new["key"] != key
     assert c.get("/desk/state?id=" + key).json["match"]["hand"]
 

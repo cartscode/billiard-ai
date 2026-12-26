@@ -48,7 +48,7 @@ def score(match):
     breaking = match.get("break_start", True)
     clean = breaking
     winner = None
-    for e in match["events"]:
+    for event_index, e in enumerate(match["events"]):
         if winner is not None:
             break
         if "turn" in e:
@@ -62,6 +62,32 @@ def score(match):
                 choice = False
             continue
         p = e.get("player", next_up[turn])
+        if e.get("pending"):
+            rows.append(
+                dict(
+                    number=len(rows) + 1,
+                    event_index=event_index,
+                    score_before=f"{wins[0]} - {wins[1]}",
+                    recorded_at=e.get("recorded_at"),
+                    slot=p,
+                    team="AB"[p % 2],
+                    rack=rack,
+                    player=players[p]["name"],
+                    id=players[p]["id"],
+                    time=e["time"],
+                    shot="Break" if breaking else "Auto",
+                    lowest=min(left),
+                    foul="",
+                    balls="",
+                    respot=False,
+                    result="Unconfirmed",
+                    review="Awaiting outcome",
+                    source="Camera",
+                    aim=e.get("aim"),
+                    capture_id=e["capture_id"],
+                )
+            )
+            continue
         team = p % 2
         if team != turn:
             clean = False
@@ -101,7 +127,7 @@ def score(match):
         ):
             uncertain.append("estimated contact")
         if (
-            e.get("source") != "Manual"
+            e.get("source") not in ("Manual", "Manual review")
             and e.get("source")
             and rail is not None
             and not pots
@@ -157,6 +183,12 @@ def score(match):
         rows.append(
             dict(
                 rack=rack,
+                number=len(rows) + 1,
+                event_index=event_index,
+                score_before=f"{wins[0]} - {wins[1]}",
+                recorded_at=e.get("recorded_at"),
+                slot=p,
+                team="AB"[p % 2],
                 player=players[p]["name"],
                 id=players[p]["id"],
                 time=e.get("time"),
@@ -178,7 +210,13 @@ def score(match):
                     if kind == "Safety"
                     else "Miss"
                 ),
-                review=", ".join(uncertain),
+                review="" if e.get("reviewed") else ", ".join(uncertain),
+                reviewed=bool(e.get("reviewed")),
+                duration=e.get("duration"),
+                confidence=e.get("confidence"),
+                clip=e.get("clip"),
+                clip_times=e.get("clip_times", []),
+                paths=e.get("paths", {}),
                 source=e.get("source", "Manual"),
                 seconds=e.get("seconds"),
                 aim=e.get("aim"),
@@ -215,6 +253,18 @@ def score(match):
             left = set(range(1, 10))
             streak = [0, 0]
             runs = [0] * len(players)
+        rows[-1].update(
+            score_after=f"{wins[0]} - {wins[1]}",
+            next_player=players[next_up[turn]]["name"] if winner is None else "",
+            ball_in_hand=hand,
+        )
+    for row in rows:
+        player = players[row.pop("slot")]
+        row.update(
+            photo=player.get("photo", ""),
+            jersey=player.get("kit", ""),
+            identifier=player.get("identifier", ""),
+        )
     return dict(
         stats=stats,
         score=wins,

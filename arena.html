@@ -10,17 +10,45 @@ button,a,select{cursor:pointer}button,a{font-weight:600}button:hover,a:hover,sel
 [hidden]{display:none!important}.stage{position:relative;aspect-ratio:16/9;display:grid;place-items:center;border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at 48% 60%,#15504f,#092229 80%)}.stage img,.stage svg{position:absolute;width:100%;height:100%;object-fit:contain}.stage img{background:#03080b}.stage div{position:relative;text-align:center}.stage p{color:#bccece}.stage h2{font-size:22px;letter-spacing:-.6px}.stage small{color:#a4e6d8}
 #board{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:20px;background:linear-gradient(105deg,#10312f,#101c26 48%,#152739)}.side{display:flex;align-items:center;gap:12px;justify-content:space-between;overflow-wrap:anywhere}.side strong{font:700 46px/1 'Segoe UI';font-variant-numeric:tabular-nums}.side:last-child{text-align:right;flex-direction:row-reverse}.center{text-align:center}.on{color:var(--mint)}.bar{border-top:1px solid var(--line);margin-top:15px;padding-top:14px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.two>*{min-width:0}.person{border-bottom:1px solid var(--line);padding:14px 0}.photo{width:42px;height:54px;border-radius:7px;object-fit:cover}.person .row{gap:7px}.person input,.person select{padding:8px}.person strong{font-size:12px;color:var(--mint)}.scroll{overflow:auto}table{width:100%;text-align:left;white-space:nowrap;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:11px;border-bottom:1px solid var(--line)}th{color:var(--mute);font-size:12px}.warn{color:#f6c579}#error{position:fixed;bottom:18px;left:5%;z-index:10;background:#552733;padding:14px;border-radius:8px}.balls{display:flex;gap:6px;flex-wrap:wrap}.balls button,.balls span{width:30px;height:30px;border-radius:50%;padding:0;display:grid;place-items:center;background:var(--ball);color:#fff;text-shadow:0 1px 3px #000;font-weight:bold;border:2px solid #fff3}.balls .chosen{outline:2px solid var(--mint);transform:translateY(-3px)}.muted{color:var(--mute)}#history{max-width:280px}.dot{display:inline-block;width:7px;height:7px;border-radius:100%;background:currentColor;margin-right:5px}#summary{font-size:15px}#status{letter-spacing:.5px}#log{max-height:390px}
-@media(max-width:900px){.grid{grid-template-columns:1fr}header{padding-block:14px}.grid>section{display:contents}#setup{order:-1}.grid{gap:0}.side{display:block}.side strong{font-size:32px}#board{gap:10px}article,details{padding:14px}#history{max-width:200px}}
+@media(max-width:900px){.grid{grid-template-columns:1fr}header{padding-block:14px}.grid{gap:0}.side{display:block}.side strong{font-size:32px}#board{gap:10px}article,details{padding:14px}#history{max-width:200px}}
 input[type=checkbox]{width:auto;margin:0;accent-color:var(--mint)}.tick{display:flex;gap:8px;align-items:center;font-size:14px;color:#d6e4ea}.tick input{width:16px;height:16px}
 textarea{width:100%;background:#09141a;color:white;border:1px solid var(--line);padding:10px;border-radius:8px;resize:vertical}
 .portrait{width:58px;height:66px;object-fit:cover;border-radius:9px}.person details{padding:10px;margin:10px 0 0}.person summary{font-size:13px}.person input[type=file]{padding:5px;width:100%;font-size:12px}
 #phase{border-left:4px solid var(--mint)}.panelLink{color:var(--mint)}.pill{font-size:12px;border-radius:16px;background:#1c363d;color:#b7ede1;padding:6px 10px}
 #linkBox input{font-family:monospace;font-size:13px}#library{max-height:500px;overflow:auto}#library button{text-align:left;width:100%;margin-bottom:8px}#library img{width:44px;height:48px;border-radius:4px;object-fit:cover}
 @media(max-width:580px){header .row{gap:6px}header{padding-block:14px}header a,header button{font-size:12px}#history{max-width:35vw}}
+dialog{background:#101e29;color:#eef8fa;border:1px solid #31505b;border-radius:18px;width:min(520px,94vw);padding:24px}dialog::backdrop{background:#010812ce}dialog .person{padding:12px}dialog .portrait{flex:none}.kitSample{width:54px;height:68px;object-fit:cover;border-radius:8px}.shotBrief{padding-block:14px;line-height:1.55;overflow-wrap:anywhere}
+#workspace{row-gap:0}#workspace>[data-lane]{min-width:0}#workspace>[data-lane=wide]{grid-column:1/-1}
+.panel{position:relative;min-width:0}.panel:has(>:last-child[hidden]){display:none}
+.panel>article,.panel>details{overflow-wrap:anywhere}
+.panel .side{min-width:0}.panel .side h2{overflow-wrap:anywhere}
+#workspace.editing>[data-lane]{border:1px dashed #436371;border-radius:15px;padding:8px;min-height:72px;align-self:stretch}
+#workspace.editing{gap:14px;margin-top:14px}
+.editing>[data-lane]::before{display:block;content:attr(aria-label);text-transform:uppercase;font-size:11px;font-weight:bold;letter-spacing:1.5px;padding:3px 6px 9px;color:var(--mint)}
+.grip{display:none}.editing .grip{display:flex;align-items:center;gap:9px;width:100%;padding:8px 12px;cursor:grab;touch-action:none;user-select:none;border-radius:12px 12px 0 0;color:#b8cdd7;font-size:13px}
+.grip::before{content:"⠿";font:22px/1 sans-serif;color:var(--mint)}.grip::after{content:"Move";margin-left:auto;color:var(--mint);font-size:12px}
+.editing .panel>:last-child{border-top-left-radius:0;border-top-right-radius:0}
+#arrange[aria-pressed=true]{background:var(--mint);color:#08191e}
+.dragging{cursor:grabbing;user-select:none}.dragging iframe{pointer-events:none}
+.moving{opacity:.4}#dropLine{position:fixed;height:4px;pointer-events:none;z-index:1200;background:var(--mint);border-radius:5px;box-shadow:0 0 9px #56e2c277}
+#log{max-height:clamp(260px,32vw,510px);overflow:auto;scrollbar-gutter:stable}
+#log details{padding:0;margin:0;background:transparent;border:0;border-radius:0;border-top:1px solid var(--line)}
+#log summary{display:grid;grid-template-columns:3em minmax(0,1fr) auto 12px;gap:8px;align-items:center;padding:11px 0;font-size:14px;cursor:pointer}
+#log summary::-webkit-details-marker{display:none}#log summary::after{content:'+';color:var(--mint)}#log details[open] summary::after{content:'−'}
+#log summary b{color:var(--mint)}#log summary small{display:block;font-size:11px;letter-spacing:.04em}
+#log summary span{overflow-wrap:anywhere}#log dl{display:grid;grid-template-columns:1fr 1fr;margin:0 0 12px;gap:8px;background:#0a151e;padding:12px;border-radius:10px}
+#log dt{font-size:11px;text-transform:uppercase;color:var(--mute)}#log dd{margin:0}
+@media(max-width:900px){#workspace:not(.editing)>[data-lane]{display:contents}#workspace{grid-template-columns:minmax(0,1fr)}.editing .panel{order:initial!important}}
 </style></head><body>
-<header><div class="brand"><svg viewBox="0 0 64 45" fill="#56e2c2"><path d="M2 35Q23 30 25 4Q50 9 57 32L42 28L48 34Q30 29 2 35M2 41Q27 31 60 38Q41 37 31 43Z"/></svg><span>SHARKS <b>ARENA</b></span></div><div class="row"><a class="panelLink" id="cast" href="/desk/broadcast?mode=rotate" target="_blank" rel="noopener">▸ Commercial</a><select id="history" aria-label="Match history"><option value="">Current match</option></select><a id="export" hidden>↓ Excel</a><button onclick="setup.open=true;setup.scrollIntoView({behavior:'smooth'})">+ New match</button></div></header>
-<main><div class="row spread gap"><div><small>9-ball &nbsp; / &nbsp; Race to 13 &nbsp; / &nbsp; Winner breaks</small><h1 id="title">Match desk</h1></div><div class="cap"><span class="dot"></span><span id="status">Ready</span></div></div>
-<article id="phase" hidden></article><article id="board" hidden></article>
+<header><div class="brand"><svg viewBox="0 0 64 45" fill="#56e2c2"><path d="M2 35Q23 30 25 4Q50 9 57 32L42 28L48 34Q30 29 2 35M2 41Q27 31 60 38Q41 37 31 43Z"/></svg><span>SHARKS <b>ARENA</b></span></div><div class="row"><a class="panelLink" id="cast" href="/desk/broadcast?mode=rotate" target="_blank" rel="noopener">▸ Commercial</a><select id="history" aria-label="Match history"><option value="">Current match</option></select><a id="export" hidden>↓ Excel</a><button id="newMatch" onclick="setup.open=true;setup.scrollIntoView({behavior:'smooth'})">+ New match</button></div></header>
+<main><article id="outdated" role="alert" hidden>
+<h2>This desk is running an older server</h2>
+<p>Stop the old feed before starting another match. Your recorded shots stay in match history.</p>
+<a class="panelLink" href="http://127.0.0.1:5015/" target="_blank" rel="noopener">Open updated match desk</a>
+</article><div class="row spread gap"><div><small>9-ball &nbsp; / &nbsp; Race to 13 &nbsp; / &nbsp; Winner breaks</small><h1 id="title">Match desk</h1></div><div class="row"><button id="arrange" aria-pressed="false">Arrange layout</button><button id="restore" hidden>Reset layout</button></div><div class="cap"><span class="dot"></span><span id="status">Ready</span></div></div>
+<p id="layoutTip" hidden class="gap">Drag a grip to move a section, or select it to choose a column and position. Changes save on this browser.</p>
+<div id="workspace" class="grid"><div data-lane="wide"></div><div data-lane="left"></div><div data-lane="right"></div></div>
+<div id="originalPanels"><article id="phase" hidden></article><article id="board" hidden></article>
 <div class="grid"><section>
 <article><div class="row spread gap"><h2>Table feed</h2><small id="clock">Standby</small></div>
 <div class="stage"><svg viewBox="0 0 640 360" fill="none" stroke="#6af6cc" opacity=".23"><rect x="26" y="29" width="588" height="302" rx="19" stroke-width="5"/><path d="M170 31V330M170 134a46 46 0 0 0 0 92" stroke-dasharray="4 5"/><g fill="#041418" stroke-width="2"><circle cx="38" cy="39" r="13"/><circle cx="320" cy="32" r="13"/><circle cx="602" cy="39" r="13"/><circle cx="38" cy="321" r="13"/><circle cx="320" cy="328" r="13"/><circle cx="602" cy="321" r="13"/></g><g fill="#55edcc"><circle cx="473" cy="180" r="9"/><circle cx="490" cy="170" r="9"/><circle cx="490" cy="190" r="9"/><circle cx="507" cy="160" r="9"/><circle cx="507" cy="180" r="9"/><circle cx="507" cy="200" r="9"/><circle cx="524" cy="170" r="9"/><circle cx="524" cy="190" r="9"/><circle cx="541" cy="180" r="9"/></g></svg><div><small>Sharks Arena</small><h2>Ready for the break</h2><p>Choose a feed or score manually.</p></div><iframe id="ninja" hidden title="VDO.Ninja live feed" referrerpolicy="origin" allow="autoplay; fullscreen" style="position:absolute;width:100%;height:100%;border:0;background:#05090e"></iframe><img id="preview" alt="Tracked table and players" hidden></div>
@@ -39,37 +67,170 @@ textarea{width:100%;background:#09141a;color:white;border:1px solid var(--line);
 <label class="top">Local training parameters<textarea class="top" id="params" rows="3">{"lr0":0.00005,"freeze":10,"imgsz":640}</textarea></label>
 <div class="row top"><button id="trainBtn" onclick="train()">Train candidate</button><span id="trainingState" class="pill">Idle</span></div></details>
 <article id="stats"><h2>Player statistics</h2><p class="top">Individual records appear when a match starts.</p></article>
-<article><div class="row spread"><h2>Shot log</h2><button id="undo" hidden onclick="act('undo')">Undo last event</button></div><div class="scroll top" id="log"><p>No shots recorded.</p></div></article></section>
+<article><div class="row spread"><h2>Shot log</h2><button id="undo" hidden onclick="act('undo')">Undo last event</button></div><div id="shotBrief" class="shotBrief"></div><div id="log"><p>No shots recorded.</p></div></article></section>
 <aside>
 <details id="setup" open><summary>Match setup</summary>
+<div class="top" id="feedBusy" hidden><p>A feed is active. Stop it to unlock match setup. Recorded shots will be kept.</p>
+<button onclick="act('stop')">Stop feed to set up a match</button></div>
 <div class="two top"><label>Source<select id="mode" onchange="sourceUI()"><option>Recording</option><option>Live camera</option><option>Manual scoring</option><option>VDO.Ninja</option></select></label><label>Format<select id="format" onchange="roster()"><option>Singles</option><option>Scotch doubles</option></select></label></div>
 <div class="top" id="linkBox" hidden><label>VDO.Ninja viewer link</label><div class="row"><input type="url" class="grow" id="link" aria-label="VDO.Ninja viewer link" placeholder="https://vdo.ninja/?view=…" autocomplete="off"><button id="applyLink" onclick="applyLink()">Connect</button></div></div><div id="feeds"></div>
-<div class="row spread top"><h2>Players</h2><button id="scan" onclick="launch('scan')">Scan jerseys</button></div>
+<div class="row spread top"><h2>Players</h2><button id="scan" onclick="launch('scan')">Detect players</button></div>
 <p class="top" id="scantext">Lime and yellow are recognized automatically. Use a profile or enter a name and jersey number.</p>
-<datalist id="detected"></datalist><div id="roster"></div>
-<label class="tick top" id="armLabel"><input id="arm" type="checkbox" checked onchange="openingUI()">Start when the triangle lifts</label><p id="armNote" class="top">Use the overhead view for racking. Leave names blank for automatic jersey matching. Start manually if the rack is already clear.</p>
+<label class="tick top"><input type="checkbox" id="autoAssign" checked>Automatically assign players for new matches</label>
+<p>Turn off to pick profiles yourself and use the Sharks turn order. Triangle detection works in both modes.</p>
+<div class="row top" id="samples"></div><datalist id="detected"></datalist><div id="roster"></div>
+<label class="tick top" id="armLabel"><input id="arm" type="checkbox" checked onchange="openingUI()">Start when the triangle lifts</label><p id="armNote" class="top">Use the overhead view for racking. Confirm player names before the triangle lifts. Start manually if the rack is already clear.</p>
 <div class="row top"><label class="grow">Opening shot<select id="opening" onchange="openingUI()"><option>Auto · A if unclear</option><option>Break · Team A</option><option>In progress</option></select></label><button class="primary" id="start" onclick="launch('start')">Start match</button></div><button class="top" id="resume" hidden onclick="launch('resume')">Attach feed to current match</button>
 </details>
 <article id="controls" hidden><div id="summary"></div><div id="turn" class="row top"></div>
-<div class="bar"><h2>Record a shot</h2><p>Use for missed events. Undo a wrong call before replacing it.</p><div class="balls top" id="pots"></div>
+</article><article id="entry" hidden><div><h2>Record a shot</h2><p>Use for missed events. Undo a wrong call before replacing it.</p><div class="balls top" id="pots"></div>
 <div class="two top"><label>First contact<select id="first"></select></label><label>Distinct balls to rail<input type="number" id="rails" min="0" max="10" placeholder="Unknown"></label></div>
 <label class="top">Decision<select id="kind"><option>Auto</option><option>Legal</option><option>Safety</option><option>Scratch</option><option>Wrong first ball</option><option>No contact</option><option>No rail</option><option>Illegal break</option><option>Other foul</option></select></label>
-<div class="row top"><button class="primary grow" onclick="recordShot()">Add shot</button><button id="push" hidden onclick="act('push')">Declare push-out</button><button id="pass" hidden onclick="act('pass')">Pass back</button></div></div></article>
+<div class="row top"><button class="primary grow" onclick="recordShot()">Add shot</button><button id="resolve" hidden onclick="recordShot(true)">Confirm last unconfirmed shot</button><button id="push" hidden onclick="act('push')">Declare push-out</button><button id="pass" hidden onclick="act('pass')">Pass back</button></div></div></article>
 <article><h2>Rack history</h2><div id="racks" class="top scroll"><p>Waiting for the first rack.</p></div></article>
 <p>Automatic calls are provisional. First movement estimates contact. Missing rail evidence needs review. Safety intent and push-outs require a declaration.</p>
-</aside></div></main><div id="error" hidden role="alert"></div>
+</aside></div></div></main><div id="error" hidden role="alert"></div>
+<dialog id="lockDialog" aria-labelledby="reviewTitle">
+<small class="on">Operator confirmation</small><h2 id="reviewTitle">Check player identities</h2>
+<p>Verify faces, jerseys and sides. Each shot will stay with the confirmed player for the entire match.</p>
+<div id="reviewPlayers"></div><p class="top" id="lockNote"></p>
+<div class="row top"><button onclick="$('lockDialog').close()">Back to setup</button><button class="primary grow" id="confirmPlayers">Confirm and lock</button></div></dialog>
+<dialog id="moveDialog"><form method="dialog">
+<h2 id="moveTitle"></h2><label class="top">Column<select id="destination"><option value="wide">Full width above columns</option><option value="left">Left column</option><option value="right">Right column</option></select></label>
+<label class="top">Position<select id="position"></select></label>
+<div class="row top"><button value="cancel" type="button" onclick="$('moveDialog').close()">Cancel</button><button class="primary grow" value="move">Move section</button></div></form></dialog>
 <script>
 const $=id=>document.getElementById(id),esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),opt=(v,t)=>'<option value="'+esc(v)+'">'+esc(t)+'</option>';
+// Keep the actual panels mounted so form values, live video and event handlers survive layout changes.
+function initLayout(){
+ const root=$('workspace'),key='sharks.desk.layout.v1'
+ const defaults={wide:['phase','score'],left:['feed','labels','directory','training','stats'],right:['shots','setup','turn','entry','racks','notes']}
+ const labels={phase:'Match status',score:'Scoreboard',feed:'Table feed',labels:'Broadcast and labels',directory:'Player directory',training:'Training settings',stats:'Player statistics',shots:'Shot log',setup:'Match setup',turn:'At the table',entry:'Record a shot',racks:'Rack history',notes:'Scoring notes'}
+ const nodes=[$('phase'),$('board'),...document.querySelectorAll('#originalPanels section > *,#originalPanels aside > *')]
+ const lanes=Object.fromEntries([...root.children].map(el=>[el.dataset.lane,el]))
+ const panels={}
+ let selectedPanel,drag,drop,raf
+ const line=document.createElement('div')
+ line.id='dropLine';line.hidden=true;document.body.append(line)
+ for(const [i,id] of Object.values(defaults).flat().entries()){
+   const panel=document.createElement('div'),btn=document.createElement('button')
+   panel.className='panel';panel.dataset.panel=id
+   btn.className='grip';btn.textContent=labels[id];btn.setAttribute('aria-label','Move '+labels[id])
+   btn.onclick=()=>{if(!drag)openPicker(panel)}
+   btn.onpointerdown=e=>begin(e,panel)
+   panel.append(btn,nodes[i]);panels[id]=panel
+ }
+ $('originalPanels').remove()
+ function place(lane,panel,before=null){
+   if(panel.parentNode===lane&&panel.nextSibling===before)return
+   if(panel.isConnected&&lane.moveBefore)lane.moveBefore(panel,before)
+   else lane.insertBefore(panel,before)
+ }
+ function apply(layout){
+   for(const [id,lane] of Object.entries(lanes)){
+     lane.setAttribute('aria-label',({wide:'Full width',left:'Left column',right:'Right column'})[id])
+     layout[id].forEach((name,index)=>place(lane,panels[name],lane.children[index]||null))
+   }
+   updateOrder()
+ }
+ function updateOrder(){
+   let i=0
+   for(const panel of lanes.wide.children)panel.style.order=i++
+   for(let j=0;j<Math.max(lanes.left.children.length,lanes.right.children.length);j++){
+     for(const lane of [lanes.left,lanes.right])if(lane.children[j])lane.children[j].style.order=i++
+   }
+ }
+ function save(){
+   updateOrder()
+   const order=Object.fromEntries(Object.entries(lanes).map(([id,lane])=>[id,Array.from(lane.children,p=>p.dataset.panel)]))
+   try{localStorage.setItem(key,JSON.stringify(order))}catch{error('Layout changed for this tab only')}
+ }
+ let layout=defaults
+ try{
+   const stored=JSON.parse(localStorage.getItem(key))
+   if(stored&&Object.keys(lanes).every(id=>Array.isArray(stored[id]))&&
+      JSON.stringify(Object.keys(lanes).flatMap(id=>stored[id]).sort())===JSON.stringify(Object.keys(labels).sort()))layout=stored
+ }catch{}
+ apply(layout)
+ $('arrange').onclick=()=>{
+   const editing=root.classList.toggle('editing')
+   $('arrange').setAttribute('aria-pressed',editing)
+   $('arrange').textContent=editing?'Done arranging':'Arrange layout'
+   $('layoutTip').hidden=$('restore').hidden=!editing
+ }
+ $('restore').onclick=()=>{apply(defaults);save()}
+ function positions(){
+   const lane=lanes[$('destination').value]
+   $('position').innerHTML=Array.from(lane.children).filter(n=>n!==selectedPanel).map(n=>opt(n.dataset.panel,'Before '+labels[n.dataset.panel])).join('')+opt('','End of column')
+   if(selectedPanel.parentNode===lane)$('position').value=selectedPanel.nextElementSibling?.dataset.panel||''
+ }
+ function openPicker(panel){
+   selectedPanel=panel;$('moveTitle').textContent='Move '+labels[panel.dataset.panel]
+   $('destination').value=panel.parentNode.dataset.lane;positions();$('moveDialog').showModal()
+ }
+ $('destination').onchange=positions
+ $('moveDialog').querySelector('form').onsubmit=e=>{
+   e.preventDefault()
+   place(lanes[$('destination').value],selectedPanel,panels[$('position').value]||null)
+   save();$('moveDialog').close();selectedPanel.firstChild.focus()
+ }
+ function begin(e,panel){
+   if(e.button!==0||drag)return
+   const btn=e.currentTarget
+   btn.setPointerCapture(e.pointerId)
+   drag={panel,btn,x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,id:e.pointerId}
+ }
+ function locate(){
+   const {panel,x,y}=drag
+   const lane=document.elementFromPoint(x,y)?.closest('[data-lane]')
+   drop=null;line.hidden=true
+   if(lane){
+     const before=[...lane.children].find(n=>n!==panel&&n.offsetHeight&&y<n.getBoundingClientRect().top+n.offsetHeight/2)
+     const rect=lane.getBoundingClientRect()
+     const edge=before?before.getBoundingClientRect().top:lane.lastElementChild?.getBoundingClientRect().bottom??rect.bottom
+     Object.assign(line.style,{left:rect.left+'px',width:rect.width+'px',top:(edge-5)+'px'})
+     line.hidden=false;drop={lane,before}
+   }
+   const dy=y<65?-12:y>innerHeight-65?12:0
+   if(dy)window.scrollBy(0,dy)
+   raf=requestAnimationFrame(locate)
+ }
+ root.addEventListener('pointermove',e=>{
+   if(!drag||drag.id!==e.pointerId)return
+   drag.x=e.clientX;drag.y=e.clientY
+   if(!drag.active&&Math.hypot(drag.x-drag.x0,drag.y-drag.y0)>6){
+     drag.active=true;drag.panel.classList.add('moving');document.body.classList.add('dragging');locate()
+   }
+ })
+ function finish(commit){
+   if(!drag)return
+   const {panel,active,btn}=drag
+   if(active){
+     cancelAnimationFrame(raf);line.hidden=true
+     panel.classList.remove('moving');document.body.classList.remove('dragging')
+     const suppress=e=>{e.stopImmediatePropagation();e.preventDefault()}
+     btn.addEventListener('click',suppress,{once:true,capture:true})
+     setTimeout(()=>btn.removeEventListener('click',suppress,true),350)
+     if(commit&&drop){place(drop.lane,panel,drop.before);save()}
+   }
+   drag=null;drop=null
+ }
+ root.addEventListener('pointerup',e=>{if(e.pointerId===drag?.id)finish(true)})
+ root.addEventListener('lostpointercapture',()=>finish(false))
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')finish(false)})
+}
+initLayout()
+let deskGuide=null,deskState=null,sourceReady=false;
 let videos=[],profiles=[],match=null,busy=false,prev='',lastHistory='',initialized=false,selected=new Set(),scanning=false,lastFeed='',timer;
 const colors=['','#db9e00','#2462ce','#cd3443','#734bba','#ce631e','#15875f','#842638','#020509','linear-gradient(white 18%,#d89e08 18% 82%,white 82%)'];
 let stream='',token=sessionStorage.getItem('captureToken')||'',receiving=false,asked=0,got=0;
 const originV='https://vdo.ninja',ninja=$('ninja');
 function sourceUI(){
- openingUI();$('linkBox').hidden=$('mode').selectedIndex!==3;
+ scanKey='';openingUI();$('linkBox').hidden=$('mode').selectedIndex!==3;
  let n=$('mode').selectedIndex,opts=videos.map(v=>opt(v,v)).join('');
  if(n!==3&&!token){ninja.hidden=true;ninja.removeAttribute('src')}
  if(n===3){
- $('scantext').textContent='Scan visible shirts first. Verify suggested colors and profiles before starting.'
+ $('scantext').textContent='Show the players from the side, then detect players and verify each profile.'
  $('scan').hidden=false
  $('feeds').innerHTML='<p class="top" id="connection">Connecting to VDO.Ninja…</p><p>Keep this tab open for local analysis.</p><div class="row top"><button onclick="sourceUI()">Reconnect</button><button id="checkView" onclick="launch(\'diagnostic\')">Test angles</button></div>'
  if(!stream){$('connection').textContent='Paste your VDO.Ninja viewer link above';return}
@@ -109,12 +270,14 @@ setInterval(()=>{
  if(!stream||!ninja.src||!$('connection'))return
  let now=Date.now()
  $('connection').textContent=now-got<3000?'VDO.Ninja · Receiving video':'VDO.Ninja · Waiting for analysis frames'
- if(now-asked>(token?125:1500)&&(!got||token||now-got>1500)){
+ if(now-asked>(token?1000/(deskState?.target_fps||8):1500)&&(!got||token||now-got>1500)){
     ninja.contentWindow.postMessage({getVideoFrame:true,streamID:stream},originV);asked=now
  }
-},65)
+},16)
+$('autoAssign').checked=localStorage.getItem('autoAssign')!=='off'
+$('autoAssign').onchange=()=>{localStorage.setItem('autoAssign',$('autoAssign').checked?'on':'off')}
 function roster(){
- $('roster').innerHTML=Array.from({length:$('format').selectedIndex?4:2},(_,i)=>'<div class="person"><div class="row"><strong>'+['A1','B1','A2','B2'][i]+'</strong><select aria-label="Profile '+i+'" class="grow profile" onchange="fill('+i+')">'+opt('','New profile')+profiles.map(p=>opt(p.id,p.name+' · '+p.id)).join('')+'</select><img class="photo" alt="Jersey" hidden></div><input aria-label="Player '+(i+1)+' name" placeholder="Player '+(i+1)+' name" class="top name"><div class="two top"><input aria-label="Jersey color '+i+'" class="kit" list="detected" placeholder="Jersey color" value="'+($('mode').selectedIndex===3?'':i%2?'yellow':'lime')+'"><input aria-label="Identifier '+i+'" class="identifier" placeholder="Number / logo"></div><div class="row top"><img class="portrait" alt="Player portrait" hidden><label class="grow">Upload photo<input type="file" accept="image/jpeg,image/png,image/webp" onchange="uploadPhoto(this)"></label></div><input type="hidden" class="photoID"><details><summary>Player info</summary><input aria-label="Nickname" placeholder="Nickname" class="nickname top"><div class="two top"><input aria-label="Team" placeholder="Team" class="team"><input aria-label="Nationality" placeholder="Nationality" class="nationality"></div></details><div class="row top"><button onclick="saveProfile(this)">Save profile</button><small class="saved"></small></div></div>').join('')
+ $('roster').innerHTML=Array.from({length:$('format').selectedIndex?4:2},(_,i)=>'<div class="person"><div class="row"><strong>'+['A1','B1','A2','B2'][i]+'</strong><select aria-label="Profile '+i+'" class="grow profile" onchange="fill('+i+')">'+opt('','New profile')+profiles.map(p=>opt(p.id,p.name+' · '+p.id)).join('')+'</select><img class="photo" alt="Jersey" hidden></div><input aria-label="Player '+(i+1)+' name" placeholder="Player '+(i+1)+' name" class="top name"><div class="two top"><input aria-label="Jersey color '+i+'" class="kit" list="detected" placeholder="Jersey color" value=""><input aria-label="Identifier '+i+'" class="identifier" placeholder="Number / logo"></div><div class="row top"><img class="portrait" alt="Player portrait" hidden><label class="grow">Upload photo<input type="file" accept="image/jpeg,image/png,image/webp" onchange="uploadPhoto(this)"></label></div><input type="hidden" class="photoID"><details><summary>Player info</summary><input aria-label="Nickname" placeholder="Nickname" class="nickname top"><div class="two top"><input aria-label="Team" placeholder="Team" class="team"><input aria-label="Nationality" placeholder="Nationality" class="nationality"></div></details><div class="row top"><button onclick="saveProfile(this)">Save profile</button><small class="saved"></small></div></div>').join('')
 }
 function previewKit(el){
  let k=el.querySelector('.kit').value.toLowerCase(),img=el.querySelector('img');img.hidden=![...$('detected').options].some(o=>o.value===k)
@@ -123,50 +286,103 @@ function previewKit(el){
 $('roster').addEventListener('input',e=>{if(e.target.classList.contains('kit'))previewKit(e.target.closest('.person'))})
 function fill(i){let el=document.querySelectorAll('.person')[i],p=profiles.find(p=>p.id===el.querySelector('select').value);for(let k of ['name','kit','identifier','nickname','team','nationality'])el.querySelector('.'+k).value=p?.[k]||'';portrait(el,p?.photo||'');el.querySelector('.saved').textContent=p?.id||'';previewKit(el)}
 function error(msg){$('error').hidden=false;$('error').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('error').hidden=true,6000)}
+async function readJSON(response){
+ const path=new URL(response.url,location.href).pathname
+ if(!response.headers.get('content-type')?.includes('application/json')){
+   if(response.status===404&&path.startsWith('/desk/'))$('outdated').hidden=false
+   throw Error('Desk request failed ('+response.status+' '+path+'). Check the server version and reload.')
+ }
+ const data=await response.json()
+ if(!response.ok)throw Error(data.error||'Desk request failed ('+response.status+')')
+ return data
+}
+let scanningSource="",starting=false
 async function act(op,data={}){
- try{let res=await fetch('/desk/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,key:match?.key,...data})});let r=await res.json();if(!res.ok)throw Error(r.error);
+ if(op==='start'){
+  if(starting)return false
+  starting=true;$('start').disabled=true
+ }
+ try{let r=await post('action',{op,key:match?.key,...data})
  if(r.token){token=r.token;sessionStorage.setItem('captureToken',token)} if(op==='stop')token=''
- if(op==='start'){$('history').value='';$('setup').open=false;prev='';initialized=true}
+ if(op==='start'){scanKey='';$('history').value='';$('setup').open=false;prev='';initialized=true}
  if(op==='scan'){scanning=true;$('detected').innerHTML=''}
  await refresh();return true}catch(e){error(e.message);return false}
+ finally{if(op==='start'){starting=false;refresh()}}
 }
+let pendingMatch,scanKey='',canLock=false
+function scanSource(sources){
+ return JSON.stringify([$('mode').selectedIndex,sources,$('offset')?.value,stream,$('format').selectedIndex])
+}
+function reviewPlayers(data){
+ let players=data.players
+ if(players.some(p=>!p.name.trim()))return error('Choose a saved player or enter a name for every slot.')
+ let ids=players.map(p=>p.id).filter(Boolean)
+ if(new Set(ids).size!==ids.length)return error('Each player needs a different profile.')
+ pendingMatch=data
+ $('reviewPlayers').innerHTML=players.map((p,i)=>'<div class="person row">'+(p.photo?'<img class="portrait" alt="Profile" src="/desk/photo/'+encodeURIComponent(p.photo)+'">':'')+'<div class="grow"><small>'+['A1','B1','A2','B2'][i]+' · '+esc(p.id||'New player')+'</small><h2>'+esc(p.name)+'</h2><p>'+esc([p.nickname,p.kit||'No jersey',p.identifier,p.team,p.nationality].filter(Boolean).join(' · '))+'</p></div></div>').join('')
+ const kits=players.map(p=>p.kit.toLowerCase().trim()).filter(Boolean)
+ $('lockNote').textContent=(new Set(kits).size<players.length?'Missing or shared jerseys require turn order. ':'')+(data.arm?'After locking, wait for the triangle to lift.':'Scoring begins after confirmation.')
+ $('lockDialog').showModal()
+}
+$('confirmPlayers').onclick=()=>{ $('lockDialog').close();act('start',{...pendingMatch,confirmed:true}) }
 function launch(op){
  let sources=$('mode').selectedIndex===3?['vdo']:[$('src')?.value,$('extra')?.value].filter(Boolean)
  if(sources[0]==='vdo'&&!stream)return error('Paste and connect your VDO.Ninja link first')
- if(op==='start'&&!isArmed()&&sources[0]==='vdo'&&$('detected').options.length>document.querySelectorAll('.person').length&&[...document.querySelectorAll('.kit')].some(el=>!el.value.trim()))return error('Choose jersey colors for the active players first')
+ if(op==='start'&&!deskGuide&&$('autoAssign').checked&&!isArmed()&&sources[0]==='vdo'&&$('detected').options.length>document.querySelectorAll('.person').length&&[...document.querySelectorAll('.kit')].some(el=>!el.value.trim()))return error('Choose jersey colors for the active players first')
  if(document.querySelector('.person input[type=file]:disabled'))return error('Wait for the portrait upload to finish')
  if(!sources.length&&$('mode').selectedIndex!==2)return error('Choose a feed or manual scoring')
  const players=[...document.querySelectorAll('.person')].map(playerData)
- act(op,{players,arm:isArmed(),sources,live:$('mode').selectedIndex===1,start:Number($('offset')?.value||0),break_start:$('opening').selectedIndex!==2,auto_break:!$('opening').selectedIndex})
+ const data={...deskGuide?.payload(),players,auto_assign:$('autoAssign').checked,arm:isArmed(),sources,live:$('mode').selectedIndex===1,start:Number($('offset')?.value||0),break_start:$('opening').selectedIndex!==2,auto_break:!$('opening').selectedIndex}
+ if(op==='start'&&deskGuide)return deskGuide.start(data)
+ if(op==='start'&&canLock){
+   if(data.auto_assign&&sources.length&&scanKey!==scanSource(sources))op='scan'
+   else return reviewPlayers(data)
+ }
+ if(op==='scan'){scanKey='';$('samples').replaceChildren();scanningSource=scanSource(sources)}
+ act(op,data)
 }
 function table(rows,cols){return '<div class="scroll"><table><thead><tr>'+cols.map(([k,n])=>'<th>'+esc(n)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+cols.map(([k])=>'<td>'+esc(r[k]??'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
 function toggle(b,n){b.classList.toggle('chosen');if(selected.has(n))selected.delete(n);else selected.add(n)}
-async function recordShot(){if(await act('shot',{kind:match.push_pending?'Push-out':$('kind').value,pots:[...selected],first:Number($('first').value)||null,rails:$('rails').value===''?null:Number($('rails').value)})){$('kind').selectedIndex=0;$('rails').value='';prev='';refresh()}}
+async function recordShot(review=false){if(await act('shot',{resolve:review?match.shots.at(-1)?.capture_id:null,kind:match.push_pending?'Push-out':$('kind').value,pots:[...selected],first:Number($('first').value)||null,rails:$('rails').value===''?null:Number($('rails').value)})){$('kind').selectedIndex=0;$('rails').value='';prev='';refresh()}}
 function render(m,archive){
  let finished=m.winner!=null,players=m.players
  renderPhase(m,archive);$('board').hidden=false;$('title').textContent=finished?'Team '+('AB'[m.winner])+' wins':archive?'Match history':'Match desk'
  $('board').innerHTML=[0,1].map(i=>'<div class="side"><div><small class="'+(i===m.current%2?'on':'')+'">Team '+'AB'[i]+'</small><h2>'+players.filter((p,j)=>j%2===i).map(p=>esc(p.name)).join(' / ')+'</h2></div><strong>'+m.score[i]+'</strong></div>').join('<div class="center"><small>Rack</small><h2>'+m.rack+'</h2></div>')
- $('controls').hidden=archive||finished;$('undo').hidden=archive;$('export').hidden=false;$('export').href='/desk/excel/'+m.key;
+ $('entry').hidden=$('controls').hidden=archive||finished;$('undo').hidden=archive;$('export').hidden=false;$('export').href='/desk/excel/'+m.key;
  $('summary').innerHTML='<small class="on">'+(m.breaking?'Break':'At the table')+'</small><h2>'+esc(players[m.current].name)+'</h2><p>Lowest ball '+m.remaining[0]+' · Consecutive fouls '+m.streak.join(' / ')+'</p><b class="warn">'+(m.hand?'Ball in hand'+(m.shots.at(-1)?.respot?' · Respot the 9':''):m.choice?'Play or pass back':m.push_pending?'Push-out declared':m.shots.at(-1)?.respot?'Respot the 9':'')+'</b>'
  $('turn').innerHTML=players.map((p,i)=>'<button class="'+(i===m.current?'chosen':'')+'" onclick="act(\'turn\',{player:'+i+'})">'+esc(p.name)+'</button>').join('')
  $('push').hidden=!m.push;$('push').textContent=m.push_pending?'Cancel push-out':'Declare push-out';$('pass').hidden=!m.choice;
  $('first').innerHTML=opt('','Unknown')+m.remaining.map(n=>opt(n,n)).join('')
  selected.clear();$('pots').innerHTML=m.remaining.map(n=>'<button aria-label="Pocket '+n+'" style="--ball:'+colors[n]+'" onclick="toggle(this,'+n+')">'+n+'</button>').join('')
  $('stats').innerHTML='<h2 class="gap">Player statistics</h2>'+table(players.map((p,i)=>({...p,...m.stats[i]})),Object.entries({name:'Player',id:'Profile',kit:'Jersey',identifier:'Identifier',shots:'Shots',balls:'Balls',pot_pct:'Pot %',fouls:'Fouls',misses:'Misses',best_run:'Best run',safeties:'Safeties',breaks:'Breaks',successful_breaks:'Made breaks',golden_breaks:'Golden',break_runs:'B&R',combos:'Combos',avg_seconds:'Avg wait (s)',avg_aim:'Aim sample (s)',racks:'Racks'}))
- $('log').innerHTML=m.shots.length?table([...m.shots].reverse(),Object.entries({rack:'Rack',time:'Time (s)',player:'Player',result:'Result',balls:'Pots',review:'Review',source:'Basis',first:'First',rails:'Rails',respot:'Respot 9'})):'<p>No shots recorded.</p>'
+ $('resolve').hidden=archive||!m.shots.at(-1)?.capture_id
+ const recent=m.shots.at(-1)
+ $('shotBrief').textContent=recent?['Shot '+m.shots.length,recent.player,recent.result,recent.balls?'Potted '+recent.balls:'',recent.review?'Review '+recent.review:'','On table '+m.remaining.join(' · ')].filter(Boolean).join('  /  '):'Waiting for the first shot'
+ const openShots=new Set([...$('log').querySelectorAll('details[open]')].map(row=>row.dataset.shot))
+ const shotFields=Object.entries({number:'#',rack:'Rack',time:'Time (s)',player:'Player',shot:'Shot',result:'Result',foul:'Foul',lowest:'Lowest',balls:'Pots',review:'Review',source:'Basis',first:'First',rails:'Rails',respot:'Respot 9',team:'Team',id:'Player ID',jersey:'Jersey',identifier:'Identifier',seconds:'Wait (s)',aim:'Aim (s)',ball_in_hand:'Ball in hand',score_after:'Score',next_player:'Next player',recorded_at:'Recorded at',duration:'Shot duration (s)',confidence:'Mean ball confidence (%)',score_before:'Score before',reviewed:'Operator reviewed'})
+ $('log').innerHTML=m.shots.length?[...m.shots].reverse().map((r,i)=>{
+   const number=r.number??m.shots.length-i
+   const time=r.time==null?'':Number(r.time).toFixed(1)+' s'
+   return '<details data-shot="'+number+'" '+(openShots.has(String(number))?'open':'')+'><summary><b>#'+number+'</b><span>'+esc(r.player)+'<small>Rack '+r.rack+' · '+esc(r.shot)+' '+time+'</small></span><span class="'+(r.foul?'warn':'')+'">'+esc(r.result)+(r.balls?' · '+esc(r.balls):'')+(r.review?'<small class="warn">Review</small>':'')+'</span></summary><dl>'+shotFields.map(([k,label])=>'<div><dt>'+esc(label)+'</dt><dd>'+esc(typeof r[k]==='boolean'?(r[k]?'Yes':'No'):r[k]??'—')+'</dd></div>').join('')+'</dl>'+(deskGuide?deskGuide.shotTools(r,archive):'')+'</details>'
+ }).join(''):'<p>No shots recorded.</p>'
+ deskGuide?.render(m,archive)
  $('racks').innerHTML=m.racks.length?table(m.racks,Object.entries({rack:'#',winner:'Team',result:'Result',score:'Score'})):'<p>No completed racks.</p>'
 }
 async function refresh(){
  if(busy)return;busy=true
  try{
- let id=$('history').value,r=await fetch('/desk/state?id='+id),s=await r.json()
+ let id=$('history').value,r=await fetch('/desk/state?id='+id),s=await readJSON(r)
  if(id!==$('history').value)return
  if(JSON.stringify(profiles)!==JSON.stringify(s.profiles)||!initialized){profiles=s.profiles;if(!initialized)roster();updateOptions()}
  if(!initialized){$('setup').open=!s.match;initialized=true}
  if(JSON.stringify(s.history)!==lastHistory){lastHistory=JSON.stringify(s.history);$('history').innerHTML=opt('','Current match')+s.history.map(h=>opt(h.key,h.label)).join('');$('history').value=id}
  $('status').textContent=id?'Archive':s.status;$('clock').textContent=id?s.match.date:s.seconds!=null?s.seconds+' s · '+(s.moving?'Shot in progress':'Table feed'):'Standby'
  $('stop').hidden=!s.running||!!id;$('resume').hidden=!s.match||!!id||s.running
- for(let k of ['start','scan'])$(k).disabled=s.running
+ $('outdated').hidden=!!s.labels
+ canLock=!!s.confirmation_required
+ $('feedBusy').hidden=!s.running||scanning
+ if(canLock&&!deskGuide)$('start').textContent=scanning?'Detecting players…':$('autoAssign').checked&&$('mode').selectedIndex!==2&&!scanKey?'Detect players first':'Review players'
+ for(let k of ['start','scan'])$(k).disabled=s.running||starting||!s.labels
  $('aim').textContent=id?'Saved match':s.aim?'Aiming · '+s.aim:'Local detection · Automatic scoring'
  if(!s.running){token='';sessionStorage.removeItem('captureToken');if($('mode').selectedIndex===3)$('preview').hidden=true}
  if(!s.running&&$('mode').selectedIndex===3)$('clock').textContent=Date.now()-got<3000?'Live preview':'Connecting'
@@ -174,17 +390,17 @@ async function refresh(){
  let v=s.metrics
  $('angleMetrics').hidden=!v||!!id||$('mode').selectedIndex!==3
  if(v)$('angleMetrics').textContent=(s.running?'':'Last check · ')+v.view.toUpperCase()+' · '+v.top+' top / '+v.side+' side / '+v.unknown+' unclear · Six pockets '+v.six_pockets+'/'+v.analyzed+' · Cue '+v.cue+'/'+v.analyzed+' · '+(s.seconds>0?((v.frames-1)/s.seconds).toFixed(1):'—')+' fps · Shots '+v.shots+(v.interrupted?' · Review '+v.interrupted+' interrupted shot(s)':'')+(s.running&&!v.ready?' · Ball tracking paused':'')
- $('applyLink').disabled=s.running;syncLabels(s.labels);$('mode').disabled=s.running
+ $('applyLink').disabled=s.running;if(s.labels)syncLabels(s.labels);$('mode').disabled=s.running
  if(($('mode').selectedIndex!==3||s.running)&&s.seconds!=null&&s.status!=='Manual scoring'&&!id&&lastFeed!==s.seconds){lastFeed=s.seconds;$('preview').src='/desk/image/frame?t='+Date.now();$('preview').hidden=false}
  if(id||s.status==='Manual scoring')$('preview').hidden=true
  if(scanning||s.running||s.status==='Scan complete'&&!$('detected').options.length){
  $('detected').innerHTML=s.kits.map(k=>opt(k,k)).join('')
- if(scanning&&$('mode').selectedIndex===3){
+ if($('autoAssign').checked&&scanning){
  let colors=s.kits.filter(k=>!['unknown','other'].includes(k))
  document.querySelectorAll('.person').forEach((el,i)=>{
  if(!s.running&&!el.querySelector('.name').value&&!el.querySelector('select').value){
  let field=el.querySelector('.kit')
- field.value=colors.length<=document.querySelectorAll('.person').length?colors[i]||'':''
+ if(!field.value)field.value=colors.length<=document.querySelectorAll('.person').length?colors[i]||'':''
  }
  })
  }
@@ -194,20 +410,25 @@ async function refresh(){
  if(s.kits.length>document.querySelectorAll('.person').length)$('scantext').textContent='Choose each player’s jersey color from the list. Seen · '+s.kits.join(' / ')
  document.querySelectorAll('.person').forEach((el,i)=>{
  let kit=el.querySelector('.kit').value.toLowerCase(),hits=profiles.filter(p=>p.kit===kit);
- if(!$('format').selectedIndex&&s.kits.includes(kit)&&hits.length===1&&!el.querySelector('.name').value&&!el.querySelector('.identifier').value){
+ if($('autoAssign').checked&&s.kits.includes(kit)&&!el.querySelector('select').value&&hits.length===1&&!el.querySelector('.name').value&&!el.querySelector('.identifier').value){
  el.querySelector('select').value=hits[0].id;fill(i);$('scantext').textContent='Check suggested profiles before starting. Matches use jersey color only.'
  }
  })
+ if(s.status==='Scan complete'){
+   scanKey=scanningSource
+   $('samples').innerHTML=s.kits.map(k=>'<div><img class="kitSample" alt="Detected jersey" src="/desk/image/'+encodeURIComponent(k)+'"><p>'+esc(k)+'</p></div>').join('')
+   $('scantext').textContent=(s.kits.length?'Check the detected jerseys. ':'No clear jerseys. Select profiles manually. ')+'Verify every name and choose Review players.'
+ }else $('scantext').textContent=s.status+' · Retry detection or turn off automatic assignment.'
  scanning=false
  }
  }
- match=s.match;let sig=JSON.stringify(match)+id;if(match&&sig!==prev){render(match,!!id);prev=sig}
+ deskState=s;deskGuide?.update(s);match=s.match;let sig=JSON.stringify(match)+id;if(match&&sig!==prev){render(match,!!id);prev=sig}
  }catch(e){$('status').textContent='Connection unavailable'}finally{busy=false}
 }
 $('history').onchange=()=>{prev='';lastFeed='';refresh()}
 async function post(path,body){
  const res=await fetch('/desk/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
- let data=await res.json();if(!res.ok)throw new Error(data.error||'Request failed');return data
+ return readJSON(res)
 }
 async function applyLink(){
  try{const r=await post('vdo',{url:$('link').value});stream=r.view;$('link').value=originV+'/?view='+stream;sourceUI()}catch(e){error(e.message)}
@@ -232,7 +453,7 @@ async function uploadPhoto(input){
  try{
  input.disabled=true;$('start').disabled=true
  const r=await fetch('/desk/photo',{method:'POST',headers:{'X-Desk':'portrait'},body:f})
- let result=await r.json();if(!r.ok)throw Error(result.error)
+ let result=await readJSON(r)
  portrait(person,result.photo);person.querySelector('.saved').textContent='Photo ready'
  }catch(e){error(e.message)}finally{input.disabled=false;input.value='';$('start').disabled=false}
 }
@@ -249,15 +470,19 @@ async function saveProfile(btn){
  }catch(e){error(e.message)}
 }
 async function career(id){
- let data=await (await fetch('/desk/career/'+id)).json(),t=data.totals
+ let data;try{data=await readJSON(await fetch('/desk/career/'+id))}catch(e){return error(e.message)}let t=data.totals
  $('career').innerHTML='<h2 class="top">'+esc(profiles.find(p=>p.id===id)?.name)+'</h2><p>'+t.wins+' wins / '+t.played+' completed · '+t.racks+' racks · '+t.shots+' shots · '+t.balls+' balls · '+t.fouls+' fouls</p>'+table(data.history.map(x=>({...x,score:x.score.join(' – ')})),[['date','Date'],['opponent','Opponent'],['score','Score']])
+}
+async function changeAssignment(box){
+ box.disabled=true
+ if(!await act('auto_assign',{enabled:box.checked})){box.checked=!box.checked;box.disabled=false}
 }
 function renderPhase(m,archive){
  for(let [key,mode] of Object.entries({cast:'rotate',autoCast:'auto',compareCast:'compare',soloCast:'solo'}))$(key).href='/desk/broadcast?mode='+mode+(archive?'&id='+m.key:'')
- let name={waiting:'Waiting for triangle',preparing:'Racking · identifying jerseys',playing:'Match in progress',break:'Commercial break',final:'Match complete'}[m.phase]||'Match in progress'
+ let name={waiting:'Waiting for triangle',preparing:'Racking',playing:'Match in progress',break:'Commercial break',final:'Match complete'}[m.phase]||'Match in progress'
  let canStart=['waiting','preparing','break'].includes(m.phase)&&!archive
  $('phase').hidden=false
- $('phase').innerHTML='<div class="row spread"><h2>'+name+'</h2>'+(canStart?'<button class="primary" onclick="act(\'play\')">Start now</button>':'')+'</div>'+(m.observed?.length?'<p>Observed · '+esc(m.observed.join(' / '))+'</p>':'')+(canStart?'<p>Scoring paused until the rack clears. Keep the overhead camera on the triangle.</p>':'')+(!archive?'<details class="top" style="margin-bottom:0"><summary>Confirm or correct player assignments</summary><div class="two top">'+m.players.map((p,i)=>'<label>'+esc(p.name)+' · '+esc(p.kit)+'<select onchange="if(this.value)act(\'assign\',{player:'+i+',id:this.value})">'+opt('','Choose profile')+profiles.map(q=>opt(q.id,q.name+' · '+q.id)).join('')+'</select></label>').join('')+'</div></details>':'')
+ $('phase').innerHTML='<div class="row spread"><h2>'+name+'</h2>'+(canStart?'<button class="primary" onclick="act(\'play\')">Start now</button>':'')+'</div>'+(m.observed?.length?'<p>Observed · '+esc(m.observed.join(' / '))+'</p>':'')+(canStart?'<p>Scoring paused until the rack clears. Keep the overhead camera on the triangle.</p>':'')+(!archive?'<label class="tick top"><input type="checkbox" onchange="changeAssignment(this)" '+(m.auto_assign!==false?'checked':'')+'>Identify the shooter by jersey within this roster</label>'+(m.locked_at||m.shots.length?'<p class="on top">'+(m.locked_at?'Roster locked · '+esc(m.locked_at.replace('T',' ')):'Roster fixed · scoring started')+'</p>':'<details class="top" style="margin-bottom:0"><summary>Correct player assignments</summary><div class="two top">'+m.players.map((p,i)=>'<label>'+esc(p.name)+' · '+esc(p.kit)+'<select onchange="if(this.value)act(\'assign\',{player:'+i+',id:this.value})">'+opt('','Choose profile')+profiles.map(q=>opt(q.id,q.name+' · '+q.id)).join('')+'</select></label>').join('')+'</div></details>'):'')
 }
 const labelNames={clean:'Clean broadcast',players:'Player boxes',balls:'Ball labels',pockets:'Pocket labels',confidence:'Confidence',paths:'Ball trajectories'}
 $('switches').innerHTML=Object.entries(labelNames).map(([k,v])=>'<label class="tick"><input type="checkbox" data-switch="'+k+'">'+v+'</label>').join('')
@@ -276,10 +501,12 @@ async function getAdvice(){try{$('params').value=(await post('training/advice',{
 async function train(){
  try{let config=JSON.parse($('params').value);let r=await post('training/run',{config});$('trainingState').textContent='Training · '+r.run;pollTraining()}catch(e){error(e.message)}
 }
-async function pollTraining(){const d=await(await fetch('/desk/training/status')).json();$('trainingState').textContent=d.status+(d.run?' · '+d.run:'');$('trainBtn').disabled=d.status==='Training'}
-fetch('/desk/training').then(r=>r.json()).then(d=>{trainingInfo=d;$('prompt').value=d.prompt;providerUI()})
+async function pollTraining(){let d;try{d=await readJSON(await fetch('/desk/training/status'))}catch(e){$('trainingState').textContent=e.message;return};$('trainingState').textContent=d.status+(d.run?' · '+d.run:'');$('trainBtn').disabled=d.status==='Training'}
+fetch('/desk/training').then(readJSON).then(d=>{trainingInfo=d;$('prompt').value=d.prompt;providerUI()}).catch(e=>$('trainingState').textContent=e.message)
 pollTraining();setInterval(pollTraining,8000)
 
 
-Promise.all(['/api/videos','/desk/vdo'].map(u=>fetch(u).then(r=>r.json()))).then(([v,c])=>{videos=v;stream=c.view;if(stream)$('link').value=originV+'/?view='+stream;if(stream){$('mode').selectedIndex=3;document.querySelectorAll('.kit').forEach(el=>{el.value='';el.placeholder='Jersey color'})}sourceUI()});refresh();setInterval(refresh,650)
-</script></body></html>
+Promise.all(['/api/videos','/desk/vdo'].map(u=>fetch(u).then(readJSON))).then(([v,c])=>{videos=v;stream=c.view;if(stream)$('link').value=originV+'/?view='+stream;if(stream){$('mode').selectedIndex=3;document.querySelectorAll('.kit').forEach(el=>{el.value='';el.placeholder='Jersey color'})}sourceUI();sourceReady=true}).catch(e=>error(e.message));refresh();setInterval(refresh,650)
+</script>
+<link rel="stylesheet" href="/static/guide.css">
+<script src="/static/guide.js"></script></body></html>

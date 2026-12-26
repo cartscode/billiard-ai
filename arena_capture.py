@@ -1,12 +1,14 @@
 """Capture worker. All callbacks stay local to this Flask process."""
 
 import time
+import uuid
 from collections import deque
 
 import cv2
 import numpy as np
 from ultralytics import YOLO
 
+from desk_config import DEFAULTS
 from scripts.arena_live import Camera, Clip, usable
 from scripts.detector import Detector
 from scripts.fit_jerseys import KITS, MODEL, Jerseys, features
@@ -15,6 +17,22 @@ from scripts.rack_watch import RackWatch
 from scripts.shot_tracker import ShotTracker
 from scripts.view_check import ViewGate
 from scripts.view_check import view as camera_view
+
+
+def active_detections(tracker, dets, remaining):
+    """The referee owns the table inventory, including undo and respotted nines."""
+    if remaining is None:
+        return dets
+    removed = {f"{n}_ball" for n in range(1, 10) if n not in remaining}
+    if not removed:
+        return dets
+    for name in removed:
+        tracker.tracks.pop(name, None)
+        tracker.rest.pop(name, None)
+        if tracker.shot:
+            tracker.shot["paths"].pop(name, None)
+            tracker.shot["before"].pop(name, None)
+    return [d for d in dets if d["class"] not in removed]
 
 
 class StreamTracker(ShotTracker):
@@ -62,7 +80,7 @@ def shirt(frame, box):
     )[np.bincount(bands).argmax()]
 
 
-def classify(frame, net, head, tracks, t, device, general=None):
+def classify(frame, net, head, tracks, t, device, general=None, tuning=DEFAULTS):
     r = net.predict(frame, device=device, verbose=False, imgsz=640)[0]
     boxes = []
     for l, u, x, y, conf, k in r.boxes.data.tolist():
@@ -90,15 +108,19 @@ def classify(frame, net, head, tracks, t, device, general=None):
             votes = item["kit_scores"]
             item["kit"] = (
                 LIVE_COLORS[votes.index(max(votes))]
-                if max(votes) >= 0.65
+                if max(votes) >= tuning["jersey"]
                 else "unknown"
             )
-            if item["kit"] != "unknown" and item["samples"] >= 2 and item["aim"] > 0.5:
+            if (
+                item["kit"] != "unknown"
+                and item["samples"] >= 2
+                and item["aim"] > tuning["stance"]
+            ):
                 candidates.append(item["kit"])
         return people, candidates[0] if len(candidates) == 1 and sum(
             p["kit"] == candidates[0] for p in people
         ) == 1 else None
-    people, aim = suggest(tracks.update(boxes, t), 0.7, 0.5)
+    people, aim = suggest(tracks.update(boxes, t), tuning["jersey"], tuning["stance"])
     return people, aim
 
 
@@ -163,7 +185,40 @@ def run(config, stop, publish, record, scan=False):
     live = config["live"]
     feeds = []
     diagnostic = config.get("diagnostic", False)
-    switching = "receiver" in config or diagnostic
+    tuning = config.get("settings", DEFAULTS)
+    switching = (
+        diagnostic
+        or tuning["angles"] == "switched"
+        or ("receiver" in config and tuning["angles"] == "auto")
+    )
+
+    def new_tracker():
+        tracker = StreamTracker(
+            conf=tuning["confidence"],
+            **{
+                k: tuning[k]
+                for k in (
+                    "move_speed",
+                    "still_speed",
+                    "start_frames",
+                    "window_s",
+                    "settle_s",
+                    "gone_s",
+                    "gone_frames",
+                    "pocket_radius",
+                )
+            },
+        )
+        if config.get("calibration"):
+            tracker.pockets = [tuple(point) for point in config["calibration"]]
+            tracker.pocket_samples = [p for p in tracker.pockets for _ in range(30)]
+        return tracker
+
+    recent_frames = deque(maxlen=90)
+    samples = deque(maxlen=20)
+    confidence = []
+    clip_times = []
+    clip = None
     gate = ViewGate()
     rack_watch = RackWatch()
     labels = config.get("labels", {})
@@ -192,14 +247,19 @@ def run(config, stop, publish, record, scan=False):
         "cue": 0,
         "shots": 0,
     }
-    model = None if scan else Detector()
-    device = model.device if model else "cpu"
+    device = {"cpu": "cpu", "auto": None, "cuda": 0}[tuning["device"]]
+    model = (
+        None if scan else Detector(weights="models/" + tuning["model"], device=device)
+    )
+    if model and tuning["size"] != "dual":
+        model.sizes = (int(tuning["size"]),)
+    device = model.device if model else ("cpu" if device is None else device)
     stance = YOLO(str(MODEL.with_name("arena-stance.pt")))
     head = Jerseys() if MODEL.exists() else None
     general = YOLO(str(MODEL.parents[1] / "yolo26n.pt")) if live else None
     tracks = PlayerTracks()
     history = deque()
-    tracker = StreamTracker()
+    tracker = new_tracker()
     trace = []
     try:
         for src in config["sources"]:
@@ -213,7 +273,7 @@ def run(config, stop, publish, record, scan=False):
         start = time.monotonic()
         prev = [-1] * len(feeds)
         last = start
-        fps = 10 if live else min(10, *[f.fps for f in feeds])
+        fps = tuning["fps"] if live else min(tuning["fps"], *[f.fps for f in feeds])
         i = 0
         persons = []
         aim = None
@@ -253,8 +313,9 @@ def run(config, stop, publish, record, scan=False):
                 counts[label] += 1
                 reset, ready = gate.step(label, t)
                 if reset:
+                    clip = None
                     interrupted += int(bool(tracker.shot))
-                    tracker = StreamTracker()
+                    tracker = new_tracker()
                     trace = []
                     tracks = PlayerTracks()
                     persons = []
@@ -265,13 +326,15 @@ def run(config, stop, publish, record, scan=False):
             if (not switching or label == "side" or len(pair) > 1) and (
                 scan or i % 2 or live
             ):
-                persons, aim = classify(angle, stance, head, tracks, t, device, general)
+                persons, aim = classify(
+                    angle, stance, head, tracks, t, device, general, tuning
+                )
                 history.append((t, aim))
                 while history and t - history[0][0] > 3:
                     history.popleft()
             if config["phase"] != phase:
                 phase = config["phase"]
-                tracker = StreamTracker()
+                tracker = new_tracker()
                 trace = []
                 rack_watch = RackWatch()
             if phase in ("waiting", "preparing", "break"):
@@ -318,23 +381,69 @@ def run(config, stop, publish, record, scan=False):
                         r.boxes.cls.tolist(),
                     )
                 ]
-                if switching:
+                if ready:
                     counts["analyzed"] += 1
                     names = [d["class"] for d in dets]
                     counts["six_pockets"] += int(names.count("pocket") == 6)
                     counts["cue"] += int("cue_ball" in names)
+                    counts["balls"] = sum(n[0].isdigit() for n in names)
+                    counts["pockets"] = names.count("pocket")
+                    if diagnostic and counts["pockets"] == 6:
+                        pts = [
+                            [(a + c) / 2, (b + d) / 2 * 9 / 16]
+                            for a, b, c, d in (
+                                obj["bbox"] for obj in dets if obj["class"] == "pocket"
+                            )
+                        ]
+                        pts.sort(key=lambda p: (p[1] > 0.28, p[0]))
+                        if all(
+                            pts[i + 3][1] - pts[i][1] > 0.2 for i in range(3)
+                        ) and all(
+                            pts[i + 1][0] - pts[i][0] > 0.12 for i in (0, 1, 3, 4)
+                        ):
+                            samples.append(pts)
+                        if (
+                            len(samples) >= 3
+                            and np.max(np.std(samples, axis=0)) < 0.025
+                        ):
+                            counts["calibration"] = (
+                                np.median(samples, axis=0).round(5).tolist()
+                            )
                 if phase != "playing":
                     if camera_view(frame) == "top":
                         event = rack_watch.update(frame, dets, t)
                         if event:
                             rack_event(event, t)
                     if phase == "playing":
-                        tracker = StreamTracker()
+                        tracker = new_tracker()
                         history.clear()
                         trace = []
+                dets = active_detections(tracker, dets, config.get("remaining"))
                 events = tracker.update(dets, t) if phase == "playing" else []
                 if tracker.shot:
                     trace.append((t, tracker._telemetry()))
+                if tracker.shot:
+                    confidence.extend(
+                        float(obj["conf"]) for obj in dets if obj["class"] != "pocket"
+                    )
+                if (
+                    (tracker.shot or events)
+                    and clip
+                    and (not clip_times or t - clip_times[-1] >= 0.115)
+                    and len(clip_times) < 180
+                ):
+                    file = config["media_root"] / clip / f"{len(clip_times)}.jpg"
+                    try:
+                        file.write_bytes(
+                            cv2.imencode(
+                                ".jpg",
+                                cv2.resize(frame, (768, 432)),
+                                [cv2.IMWRITE_JPEG_QUALITY, 78],
+                            )[1].tobytes()
+                        )
+                        clip_times.append(round(t, 3))
+                    except OSError:
+                        clip = None
                 for event in events:
                     if event["type"] == "shot_start":
                         trace = [(t, tracker._telemetry())]
@@ -349,11 +458,44 @@ def run(config, stop, publish, record, scan=False):
                             if shooter
                             else None
                         )
+                        capture_id = uuid.uuid4().hex
+                        confidence = []
+                        clip = (
+                            capture_id
+                            if tuning["replay"] == "on" and config.get("media_root")
+                            else None
+                        )
+                        clip_times = []
+                        if clip:
+                            try:
+                                (config["media_root"] / clip).mkdir(
+                                    parents=True, exist_ok=True
+                                )
+                            except OSError:
+                                clip = None
+                        record(
+                            dict(
+                                pending=True,
+                                capture_id=capture_id,
+                                time=round(tracker.shot["start"] + config["start"], 2),
+                                kit=shooter,
+                                aim=duration,
+                                source="Camera",
+                            )
+                        )
                     if event["type"] == "shot_end":
                         counts["shots"] += 1
                         s = tracker.shots[-1]
                         record(
                             dict(
+                                duration=round(s["end"] - s["start"], 2),
+                                confidence=round(100 * float(np.mean(confidence)), 1)
+                                if confidence
+                                else None,
+                                paths={k: v[:150] for k, v in s["paths"].items() if v},
+                                clip=clip if clip_times else None,
+                                clip_times=clip_times,
+                                capture_id=capture_id,
                                 time=round(s["start"] + config["start"], 2),
                                 kind="Auto",
                                 source="Camera",
@@ -367,10 +509,11 @@ def run(config, stop, publish, record, scan=False):
                                 kit=shooter,
                             )
                         )
-                        # The referee ledger filters duplicate pots. Allow a respotted
-                        # nine to be observed again following a foul or push-out.
+                        # Apply the updated inventory to the same frame that ends the shot.
+                        dets = active_detections(tracker, dets, config.get("remaining"))
                         tracker.rack["potted"] = []
                         history.clear()
+                        clip = None
                 main = overlay if len(pair) == 1 else frame.copy()
                 if not clean:
                     h, w = main.shape[:2]
@@ -406,10 +549,20 @@ def run(config, stop, publish, record, scan=False):
                     view = np.hstack([view, cv2.resize(overlay, (960, 540))])
             else:
                 view = cv2.resize(overlay, (960, 540))
-            if switching:
-                config["metrics"] = dict(
-                    counts, view=label, interrupted=interrupted, frames=i, ready=ready
-                )
+            recent_frames.append(time.monotonic())
+            measured = (len(recent_frames) - 1) / max(
+                0.001, recent_frames[-1] - recent_frames[0]
+            )
+            config["metrics"] = dict(
+                counts,
+                view=label or "fixed",
+                interrupted=interrupted,
+                frames=i,
+                ready=ready,
+                fps=round(measured, 1),
+                target=fps,
+                device="CPU" if device == "cpu" else "GPU " + str(device),
+            )
             publish(
                 cv2.imencode(".jpg", view)[1].tobytes(),
                 crops,
@@ -419,8 +572,8 @@ def run(config, stop, publish, record, scan=False):
             )
             if (scan and i >= 35) or (diagnostic and i >= 100):
                 return
-            if not live:
-                stop.wait(max(0, start + i / fps - time.monotonic()))
+            deadline = (now + 1 / fps) if live else (start + i / fps)
+            stop.wait(max(0, deadline - time.monotonic()))
     finally:
         for f in feeds:
             f.close()

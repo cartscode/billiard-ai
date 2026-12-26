@@ -59,7 +59,7 @@ class Detector:
             return self.model.predict(frame, device=self.device, imgsz=960, verbose=False,
                                       conf=.35 if conf is None else conf)[0]
         rows = []
-        for size in SIZES:
+        for size in getattr(self, "sizes", SIZES):
             result = self.model.predict(frame, device=self.device, imgsz=size, verbose=False,
                                         conf=CONF if conf is None else conf)[0]
             rows.extend(result.boxes.data.tolist())

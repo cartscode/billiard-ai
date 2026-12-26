@@ -8,6 +8,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import requests
+from ultralytics import YOLO
 from detector import Detector
 from shot_tracker import ShotTracker
 
@@ -18,6 +19,7 @@ else:
     video = next(p for p in Path("videos").iterdir() if p.suffix.lower() in (".mp4", ".mkv", ".mov", ".avi"))
 cloud = os.getenv("BILLIARD_ENABLE_GEMINI") == "1" and bool(os.getenv("GEMINI_API_KEY"))
 model = Detector()
+stance = YOLO(str(Path(__file__).resolve().parents[1] / "models/arena-stance.pt"))
 cap = cv2.VideoCapture(str(video))
 if not cap.isOpened():
     raise SystemExit(f"Cannot open {video}")
@@ -93,7 +95,8 @@ while cap.grab():
             frames["before"] = frames["after"]
     for e in tracker.update(dets, t):
         print(e)
-    view = cv2.resize(r.plot(line_width=2, conf=False), (960, 540))
+    s = stance.predict(frame, device=model.device, verbose=False)[0]
+    view = cv2.resize(s.plot(img=r.plot(line_width=2, conf=False), line_width=2), (960, 540))
     try:
         Path("latest.tmp").write_bytes(cv2.imencode(".jpg", view)[1].tobytes())
         os.replace("latest.tmp", "latest.jpg")   # picture shown on the dashboard

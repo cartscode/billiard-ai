@@ -1,0 +1,488 @@
+{
+  "aiming": {
+    "current": {
+      "tp": 48,
+      "fp": 7,
+      "fn": 8,
+      "f1": 0.8648648648648649
+    },
+    "cycle1": {
+      "tp": 47,
+      "fp": 7,
+      "fn": 9,
+      "f1": 0.8545454545454545
+    },
+    "cycle2": {
+      "tp": 45,
+      "fp": 9,
+      "fn": 11,
+      "f1": 0.8181818181818182
+    },
+    "cycle3": {
+      "tp": 44,
+      "fp": 10,
+      "fn": 12,
+      "f1": 0.8
+    }
+  },
+  "baseline_and_pilot": {
+    "current_val": {
+      "all": {
+        "precision": 0.8682904325881591,
+        "recall": 0.9030411321652142,
+        "map50": 0.906067925549349,
+        "map50_95": 0.6968370065073457
+      },
+      "idle": {
+        "precision": 0.969903304953402,
+        "recall": 0.9548563365961587,
+        "map50": 0.9826699421503626,
+        "map50_95": 0.7987379719563029
+      },
+      "aiming": {
+        "precision": 0.7997600732226625,
+        "recall": 0.8876003932328173,
+        "map50": 0.894127386160543,
+        "map50_95": 0.5806708924784305
+      },
+      "staff": {
+        "precision": 0.8352079195884125,
+        "recall": 0.8666666666666667,
+        "map50": 0.8414064483371415,
+        "map50_95": 0.7111021550873037
+      }
+    },
+    "candidate_val": {
+      "all": {
+        "precision": 0.8424584421063829,
+        "recall": 0.9292762299815949,
+        "map50": 0.9033238454553727,
+        "map50_95": 0.6767652177417637
+      },
+      "idle": {
+        "precision": 0.9417568488913767,
+        "recall": 0.9581990603151549,
+        "map50": 0.9797854589562823,
+        "map50_95": 0.7921975524026711
+      },
+      "aiming": {
+        "precision": 0.7568592117621684,
+        "recall": 0.9629629629629629,
+        "map50": 0.8946029945593137,
+        "map50_95": 0.5938498816123574
+      },
+      "staff": {
+        "precision": 0.8287592656656033,
+        "recall": 0.8666666666666667,
+        "map50": 0.8355830828505224,
+        "map50_95": 0.6442482192102627
+      }
+    },
+    "current_test": {
+      "all": {
+        "precision": 0.9187445394758617,
+        "recall": 0.8696405722609115,
+        "map50": 0.9065589973838429,
+        "map50_95": 0.7234861842846699
+      },
+      "idle": {
+        "precision": 0.9315664401786105,
+        "recall": 0.9019607843137255,
+        "map50": 0.941345997254015,
+        "map50_95": 0.7708292837051639
+      },
+      "aiming": {
+        "precision": 0.8639576327487145,
+        "recall": 0.7939174542081395,
+        "map50": 0.8351700121325704,
+        "map50_95": 0.6702594514408033
+      },
+      "staff": {
+        "precision": 0.9607095455002602,
+        "recall": 0.9130434782608695,
+        "map50": 0.9431609827649432,
+        "map50_95": 0.729369817708043
+      }
+    },
+    "candidate_test": {
+      "all": {
+        "precision": 0.8901243813799505,
+        "recall": 0.8662089473470548,
+        "map50": 0.887585314914319,
+        "map50_95": 0.7199053339030745
+      },
+      "idle": {
+        "precision": 0.9074162518984948,
+        "recall": 0.9254901960784314,
+        "map50": 0.9427634010178527,
+        "map50_95": 0.765900499736334
+      },
+      "aiming": {
+        "precision": 0.8399934826777734,
+        "recall": 0.8035714285714286,
+        "map50": 0.8239057921928079,
+        "map50_95": 0.6274495916121451
+      },
+      "staff": {
+        "precision": 0.9229634095635835,
+        "recall": 0.8695652173913043,
+        "map50": 0.8960867515322962,
+        "map50_95": 0.7663659103607445
+      }
+    }
+  },
+  "cycle1": {
+    "metrics": {
+      "val": {
+        "all": {
+          "precision": 0.9128445897268381,
+          "recall": 0.8797106963162151,
+          "map50": 0.911503075135388,
+          "map50_95": 0.6943940843711156
+        },
+        "aiming": {
+          "precision": 0.9033048160673297,
+          "recall": 0.8518518518518519,
+          "map50": 0.9075055096871814,
+          "map50_95": 0.5749427282147804
+        }
+      },
+      "test": {
+        "all": {
+          "precision": 0.902849149765044,
+          "recall": 0.8471632526397205,
+          "map50": 0.8819086706389686,
+          "map50_95": 0.7130637417616839
+        },
+        "aiming": {
+          "precision": 0.8604397245656641,
+          "recall": 0.7707175960266415,
+          "map50": 0.8309031867748488,
+          "map50_95": 0.6589029963841104
+        }
+      }
+    },
+    "qa": {
+      "frames_sampled": 40,
+      "player": "P2",
+      "stats": {
+        "P1": {
+          "avg_shot_s": null,
+          "balls_potted": 0,
+          "best_run": 0,
+          "break_and_runs": 0,
+          "current_run": 0,
+          "dry_breaks": 0,
+          "fouls": 0,
+          "needs_review": 0,
+          "pot_pct": 0.0,
+          "pot_shots": 0,
+          "racks_won": 0,
+          "safeties": 0,
+          "shots": 0
+        },
+        "P2": {
+          "avg_shot_s": null,
+          "balls_potted": 1,
+          "best_run": 1,
+          "break_and_runs": 0,
+          "current_run": 1,
+          "dry_breaks": 0,
+          "fouls": 0,
+          "needs_review": 0,
+          "pot_pct": 100.0,
+          "pot_shots": 1,
+          "racks_won": 0,
+          "safeties": 0,
+          "shots": 1
+        }
+      },
+      "shots": [
+        [
+          2.7,
+          6.6,
+          [
+            {
+              "ball": 1,
+              "pocket": "top_right",
+              "t": 3.4
+            }
+          ]
+        ]
+      ]
+    },
+    "arena": {
+      "frames_sampled": 19,
+      "player": "P2",
+      "stats": {
+        "P1": {
+          "avg_shot_s": null,
+          "balls_potted": 0,
+          "best_run": 0,
+          "break_and_runs": 0,
+          "current_run": 0,
+          "dry_breaks": 0,
+          "fouls": 0,
+          "needs_review": 0,
+          "pot_pct": 0.0,
+          "pot_shots": 0,
+          "racks_won": 0,
+          "safeties": 0,
+          "shots": 0
+        },
+        "P2": {
+          "avg_shot_s": null,
+          "balls_potted": 0,
+          "best_run": 0,
+          "break_and_runs": 0,
+          "current_run": 0,
+          "dry_breaks": 0,
+          "fouls": 0,
+          "needs_review": 0,
+          "pot_pct": 0.0,
+          "pot_shots": 0,
+          "racks_won": 0,
+          "safeties": 0,
+          "shots": 0
+        }
+      },
+      "shots": []
+    }
+  },
+  "cycle2": {
+    "metrics": {
+      "val": {
+        "all": {
+          "precision": 0.8671069893395146,
+          "recall": 0.9151936345891475,
+          "map50": 0.8924029458379231,
+          "map50_95": 0.6734663162342585
+        },
+        "aiming": {
+          "precision": 0.7803990501008827,
+          "recall": 0.9259259259259259,
+          "map50": 0.9158795434604642,
+          "map50_95": 0.5977210623052738
+        }
+      },
+      "test": {
+        "all": {
+          "precision": 0.8766291019822127,
+          "recall": 0.8894542459132225,
+          "map50": 0.8960833662719895,
+          "map50_95": 0.6939909402091223
+        },
+        "aiming": {
+          "precision": 0.8569602587167416,
+          "recall": 0.7678571428571429,
+          "map50": 0.8052394124235182,
+          "map50_95": 0.6329226895397101
+        }
+      }
+    },
+    "qa": {
+      "frames_sampled": 38,
+      "player": "P2",
+      "stats": {
+        "P1": {
+          "avg_shot_s": null,
+          "balls_potted": 0,
+          "best_run": 0,
+          "break_and_runs": 0,
+          "current_run": 0,
+          "dry_breaks": 0,
+          "fouls": 0,
+          "needs_review": 0,
+          "pot_pct": 0.0,
+          "pot_shots": 0,
+          "racks_won": 0,
+          "safeties": 0,
+          "shots": 0
+        },
+        "P2": {
+          "avg_shot_s": null,
+          "balls_potted": 1,
+          "best_run": 1,
+          "break_and_runs": 0,
+          "current_run": 1,
+          "dry_breaks": 0,
+          "fouls": 0,
+          "needs_review": 0,
+          "pot_pct": 100.0,
+          "pot_shots": 1,
+          "racks_won": 0,
+          "safeties": 0,
+          "shots": 1
+        }
+      },
+      "shots": [
+        [
+          2.7,
+          6.6,
+          [
+            {
+              "ball": 1,
+              "pocket": "top_right",
+              "t": 3.4
+            }
+          ]
+        ]
+      ]
+    },
+    "arena": {
+      "frames_sampled": 19,
+      "player": "P2",
+      "stats": {
+        "P1": {
+          "avg_shot_s": null,
+          "balls_potted": 0,
+          "best_run": 0,
+          "break_and_runs": 0,
+          "current_run": 0,
+          "dry_breaks": 0,
+          "fouls": 0,
+          "needs_review": 0,
+          "pot_pct": 0.0,
+          "pot_shots": 0,
+          "racks_won": 0,
+          "safeties": 0,
+          "shots": 0
+        },
+        "P2": {
+          "avg_shot_s": null,
+          "balls_potted": 0,
+          "best_run": 0,
+          "break_and_runs": 0,
+          "current_run": 0,
+          "dry_breaks": 0,
+          "fouls": 0,
+          "needs_review": 0,
+          "pot_pct": 0.0,
+          "pot_shots": 0,
+          "racks_won": 0,
+          "safeties": 0,
+          "shots": 0
+        }
+      },
+      "shots": []
+    }
+  },
+  "cycle3": {
+    "metrics": {
+      "val": {
+        "all": {
+          "precision": 0.8990692685587636,
+          "recall": 0.9209876543209877,
+          "map50": 0.922781787267545,
+          "map50_95": 0.7283147124680942
+        },
+        "aiming": {
+          "precision": 0.9227928187131598,
+          "recall": 0.9259259259259259,
+          "map50": 0.9290905757242388,
+          "map50_95": 0.6107406197125247
+        }
+      },
+      "test": {
+        "all": {
+          "precision": 0.8565862680329136,
+          "recall": 0.8274671923212115,
+          "map50": 0.8687926011540318,
+          "map50_95": 0.6967338401594545
+        },
+        "aiming": {
+          "precision": 0.8826623155105348,
+          "recall": 0.6964285714285714,
+          "map50": 0.8063038093380255,
+          "map50_95": 0.6434361022334253
+        }
+      }
+    },
+    "qa": {
+      "frames_sampled": 39,
+      "player": "P2",
+      "stats": {
+        "P1": {
+          "avg_shot_s": null,
+          "balls_potted": 0,
+          "best_run": 0,
+          "break_and_runs": 0,
+          "current_run": 0,
+          "dry_breaks": 0,
+          "fouls": 0,
+          "needs_review": 0,
+          "pot_pct": 0.0,
+          "pot_shots": 0,
+          "racks_won": 0,
+          "safeties": 0,
+          "shots": 0
+        },
+        "P2": {
+          "avg_shot_s": null,
+          "balls_potted": 1,
+          "best_run": 1,
+          "break_and_runs": 0,
+          "current_run": 1,
+          "dry_breaks": 0,
+          "fouls": 0,
+          "needs_review": 0,
+          "pot_pct": 100.0,
+          "pot_shots": 1,
+          "racks_won": 0,
+          "safeties": 0,
+          "shots": 1
+        }
+      },
+      "shots": [
+        [
+          2.7,
+          6.6,
+          [
+            {
+              "ball": 1,
+              "pocket": "top_right",
+              "t": 3.4
+            }
+          ]
+        ]
+      ]
+    },
+    "arena": {
+      "frames_sampled": 20,
+      "player": "P2",
+      "stats": {
+        "P1": {
+          "avg_shot_s": null,
+          "balls_potted": 0,
+          "best_run": 0,
+          "break_and_runs": 0,
+          "current_run": 0,
+          "dry_breaks": 0,
+          "fouls": 0,
+          "needs_review": 0,
+          "pot_pct": 0.0,
+          "pot_shots": 0,
+          "racks_won": 0,
+          "safeties": 0,
+          "shots": 0
+        },
+        "P2": {
+          "avg_shot_s": null,
+          "balls_potted": 0,
+          "best_run": 0,
+          "break_and_runs": 0,
+          "current_run": 0,
+          "dry_breaks": 0,
+          "fouls": 0,
+          "needs_review": 0,
+          "pot_pct": 0.0,
+          "pot_shots": 0,
+          "racks_won": 0,
+          "safeties": 0,
+          "shots": 0
+        }
+      },
+      "shots": []
+    }
+  }
+}

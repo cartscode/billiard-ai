@@ -14,7 +14,7 @@ button,a,select{cursor:pointer}button,a{font-weight:600}button:hover,a:hover,sel
 input[type=checkbox]{width:auto;margin:0;accent-color:var(--mint)}.tick{display:flex;gap:8px;align-items:center;font-size:14px;color:#d6e4ea}.tick input{width:16px;height:16px}
 textarea{width:100%;background:#09141a;color:white;border:1px solid var(--line);padding:10px;border-radius:8px;resize:vertical}
 .portrait{width:58px;height:66px;object-fit:cover;border-radius:9px}.person details{padding:10px;margin:10px 0 0}.person summary{font-size:13px}.person input[type=file]{padding:5px;width:100%;font-size:12px}
-#phase{border-left:4px solid var(--mint)}#calls{border:1px solid #f6c579;border-left-width:5px;margin-bottom:16px}.callResult{font-size:19px;line-height:1.45}.callNote{line-height:2.4}.callNote button{line-height:1.3;padding:5px 10px}#calls kbd{font:11px monospace;opacity:.75;border:1px solid currentColor;border-radius:4px;padding:1px 5px;margin-left:6px}.panelLink{color:var(--mint)}.pill{font-size:12px;border-radius:16px;background:#1c363d;color:#b7ede1;padding:6px 10px}
+#phase{border-left:4px solid var(--mint)}.simulated{background:#f6c579;color:#1c1204;padding:10px 14px;border-radius:10px;margin-bottom:12px}.changed{position:fixed;z-index:1100;right:18px;top:18px;max-width:380px;background:#123c38;border:1px solid var(--mint);border-radius:10px;padding:12px 16px}:focus-visible{outline:3px solid #fff;outline-offset:2px}#calls{border:1px solid #f6c579;border-left-width:5px;margin-bottom:16px}.callResult{font-size:19px;line-height:1.45}.callNote{line-height:2.4}.callNote button{line-height:1.3;padding:5px 10px}#calls kbd{font:11px monospace;opacity:.75;border:1px solid currentColor;border-radius:4px;padding:1px 5px;margin-left:6px}.panelLink{color:var(--mint)}.pill{font-size:12px;border-radius:16px;background:#1c363d;color:#b7ede1;padding:6px 10px}
 #linkBox input{font-family:monospace;font-size:13px}#library{max-height:500px;overflow:auto}#library button{text-align:left;width:100%;margin-bottom:8px}#library img{width:44px;height:48px;border-radius:4px;object-fit:cover}
 @media(max-width:580px){header .row{gap:6px}header{padding-block:14px}header a,header button{font-size:12px}#history{max-width:35vw}}
 dialog{background:#101e29;color:#eef8fa;border:1px solid #31505b;border-radius:18px;width:min(520px,94vw);padding:24px}dialog::backdrop{background:#010812ce}dialog .person{padding:12px}dialog .portrait{flex:none}.kitSample{width:54px;height:68px;object-fit:cover;border-radius:8px}.shotBrief{padding-block:14px;line-height:1.55;overflow-wrap:anywhere}
@@ -41,7 +41,7 @@ dialog{background:#101e29;color:#eef8fa;border:1px solid #31505b;border-radius:1
 @media(max-width:900px){#workspace:not(.editing)>[data-lane]{display:contents}#workspace{grid-template-columns:minmax(0,1fr)}.editing .panel{order:initial!important}}
 </style></head><body>
 <header><div class="brand"><svg viewBox="0 0 64 45" fill="#56e2c2"><path d="M2 35Q23 30 25 4Q50 9 57 32L42 28L48 34Q30 29 2 35M2 41Q27 31 60 38Q41 37 31 43Z"/></svg><span>SHARKS <b>ARENA</b></span></div><div class="row"><a class="panelLink" id="cast" href="/desk/broadcast?mode=rotate" target="_blank" rel="noopener">▸ Commercial</a><select id="history" aria-label="Match history"><option value="">Current match</option></select><a id="export" hidden>↓ Excel</a><button id="newMatch" onclick="setup.open=true;setup.scrollIntoView({behavior:'smooth'})">+ New match</button></div></header>
-<main><article id="outdated" role="alert" hidden>
+<main><p id="simulated" class="simulated" hidden><b>SIMULATION</b> Not a real match. Records are kept apart from real ones.</p><p id="changed" class="changed" role="status" hidden></p><article id="outdated" role="alert" hidden>
 <h2>This desk is running an older server</h2>
 <p>Stop the old feed before starting another match. Your recorded shots stay in match history.</p>
 <a class="panelLink" href="/">Reload the match desk</a>
@@ -68,7 +68,7 @@ dialog{background:#101e29;color:#eef8fa;border:1px solid #31505b;border-radius:1
 <label class="top">Local training parameters<textarea class="top" id="params" rows="3">{"lr0":0.00005,"freeze":10,"imgsz":640}</textarea></label>
 <div class="row top"><button id="trainBtn" onclick="train()">Train candidate</button><span id="trainingState" class="pill">Idle</span></div></details>
 <article id="stats"><h2>Player statistics</h2><p class="top">Individual records appear when a match starts.</p></article>
-<article><div class="row spread"><h2>Shot log</h2><button id="undo" hidden onclick="act('undo')">Undo last event</button></div><div id="shotBrief" class="shotBrief"></div><div id="log"><p>No shots recorded.</p></div></article></section>
+<article><div class="row spread"><h2>Shot log</h2><button id="undo" hidden onclick="act('undo')">Undo last action</button></div><div id="shotBrief" class="shotBrief"></div><div id="log"><p>No shots recorded.</p></div></article></section>
 <aside>
 <details id="setup" open><summary>Match setup</summary>
 <div class="top" id="feedBusy" hidden><p>A feed is active. Stop it to unlock match setup. Recorded shots will be kept.</p>
@@ -87,7 +87,7 @@ dialog{background:#101e29;color:#eef8fa;border:1px solid #31505b;border-radius:1
 </article><article id="entry" hidden><div><h2 id="entryTitle">Record a shot</h2><p id="entryNote"></p><div class="balls top" id="pots"></div>
 <div class="two top"><label>First contact<select id="first"></select></label><label>Distinct balls to rail<input type="number" id="rails" min="0" max="10" placeholder="Unknown"></label></div>
 <div class="two top"><label>Shooter<select id="shooter"></select></label><label>Decision<select id="kind"><option>Auto</option><option>Legal</option><option>Safety</option><option>Push-out</option><option>Scratch</option><option>Wrong first ball</option><option>No contact</option><option>No rail</option><option>Illegal break</option><option>Other foul</option></select></label></div>
-<div class="row top"><button class="primary grow" id="addShot" onclick="recordShot()">Add shot</button><button id="cancelForm" hidden onclick="closeForm();refresh()">Cancel</button><button id="removeShot" hidden onclick="removeShot()">Remove this shot</button><button id="push" hidden onclick="act('push')">Declare push-out</button><button id="pass" hidden onclick="act('pass')">Pass back</button></div></div></article>
+<div class="row top"><button class="primary grow" id="addShot" onclick="recordShot()">Add shot</button><button id="cancelForm" hidden onclick="closeForm();refresh()">Cancel</button><button id="removeShot" hidden onclick="removeShot(this)">Remove this shot</button><button id="push" hidden onclick="act('push')">Declare push-out</button><button id="pass" hidden onclick="act('pass')">Pass back</button></div></div></article>
 <article><h2>Rack history</h2><div id="racks" class="top scroll"><p>Waiting for the first rack.</p></div></article>
 <p>Camera calls wait for your decision and never change the public score by themselves. First movement estimates contact. Missing rail evidence needs review. Safety intent and push-outs require a declaration.</p>
 </aside></div></div></main><div id="error" hidden role="alert"></div>
@@ -303,11 +303,12 @@ async function act(op,data={}){
   if(starting)return false
   starting=true;$('start').disabled=true
  }
- try{let r=await post('action',{op,key:match?.key,...data})
+ const before=match
+ try{let r=await post('action',{op,key:match?.key,...(match?{revision:match.revision}:{}),...data})
  if(r.token){token=r.token;sessionStorage.setItem('captureToken',token)} if(op==='stop')token=''
  if(op==='start'){scanKey='';$('history').value='';$('setup').open=false;prev='';initialized=true}
  if(op==='scan'){scanning=true;$('detected').innerHTML=''}
- await refresh();return true}catch(e){error(e.message);return false}
+ await refresh();if(typeof showChange==='function')showChange(op,before,match);return true}catch(e){error(e.message);refresh();return false}
  finally{if(op==='start'){starting=false;refresh()}}
 }
 let pendingMatch,scanKey='',canLock=false
@@ -360,7 +361,7 @@ function render(m,archive){
  const recent=m.shots.at(-1)
  $('shotBrief').textContent=recent?['Shot '+m.shots.length,recent.player,recent.result,recent.balls?'Potted '+recent.balls:'',recent.review?'Review '+recent.review:'','On table '+m.remaining.join(' · ')].filter(Boolean).join('  /  '):'Waiting for the first shot'
  const openShots=new Set([...$('log').querySelectorAll('details[open]')].map(row=>row.dataset.shot))
- const shotFields=Object.entries({number:'#',rack:'Rack',time:'Time (s)',player:'Player',shot:'Shot',result:'Result',foul:'Foul',lowest:'Lowest',balls:'Pots',pocket_details:'Pocket entry',review:'Review',source:'Basis',first:'First',rails:'Rails',respot:'Respot 9',team:'Team',id:'Player ID',jersey:'Jersey',identifier:'Identifier',seconds:'Wait (s)',aim:'Aim (s)',ball_in_hand:'Ball in hand',score_after:'Score',next_player:'Next player',recorded_at:'Recorded at',duration:'Shot duration (s)',confidence:'Mean ball confidence (%)',score_before:'Score before',reviewed:'Operator reviewed'})
+ const shotFields=Object.entries({number:'#',rack:'Rack',time:'Time (s)',player:'Player',shot:'Shot',result:'Result',foul:'Foul',lowest:'Lowest',balls:'Pots',pocket_details:'Pocket entry',review:'Review',source:'Basis',first:'First',rails:'Rails',respot:'Respot 9',team:'Team',id:'Player ID',jersey:'Jersey',identifier:'Identifier',seconds:'Wait (s)',aim:'Aim (s)',ball_in_hand:'Ball in hand',score_after:'Score',next_player:'Next player',recorded_at:'Recorded at',duration:'Shot duration (s)',confidence:'Mean ball confidence (%)',score_before:'Score before',reviewed:'Operator reviewed',status:'Decision',revision:'Public since revision',origin:'Recorded from',model:'Ball model'})
  $('log').innerHTML=m.shots.length?[...m.shots].reverse().map((r,i)=>{
    const number=r.number??m.shots.length-i
    const time=r.time==null?'':Number(r.time).toFixed(1)+' s'
@@ -379,7 +380,7 @@ async function refresh(){
  if(JSON.stringify(s.history)!==lastHistory){lastHistory=JSON.stringify(s.history);$('history').innerHTML=opt('','Current match')+s.history.map(h=>opt(h.key,h.label)).join('');$('history').value=id}
  $('status').textContent=id?'Archive':s.status;$('clock').textContent=id?s.match.date:s.seconds!=null?s.seconds+' s · '+(s.moving?'Shot in progress':'Table feed'):'Standby'
  $('stop').hidden=!s.running||!!id;$('resume').hidden=!s.match||!!id||s.running
- $('outdated').hidden=!!s.labels
+ $('outdated').hidden=!!s.labels;$('simulated').hidden=!s.simulation
  canLock=!!s.confirmation_required
  $('feedBusy').hidden=!s.running||scanning
  if(canLock&&!deskGuide)$('start').textContent=scanning?'Detecting players…':$('autoAssign').checked&&$('mode').selectedIndex!==2&&!scanKey?'Detect players first':'Review players'

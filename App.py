@@ -6,12 +6,25 @@ from importlib.util import find_spec
 from pathlib import Path
 from flask import Flask, jsonify, request, send_file, send_from_directory
 from ai_stats import bp as ai_stats_bp
+import matchdesk
+import simulation
 from matchdesk import bp as desk_bp
 
 ROOT = Path(__file__).resolve().parent
 app = Flask(__name__)
 app.register_blueprint(ai_stats_bp)
 app.register_blueprint(desk_bp)
+
+
+@app.before_request
+def local_only():
+    """Another website open in this browser must not read the desk or change the score."""
+    host = request.host.rsplit(":", 1)[0]
+    origin = request.headers.get("Origin")
+    if host not in ("127.0.0.1", "localhost") or origin not in (None, request.host_url.rstrip("/")):
+        return jsonify(error="This desk only answers its own pages on this computer"), 403
+
+
 tracker = None   # the running run_tracker.py process
 
 
@@ -46,6 +59,8 @@ def dataset(name):
 
 @app.get("/api/videos")
 def videos():
+    if matchdesk.SIMULATION:
+        return jsonify(list(simulation.SCENES))
     folder = ROOT / "videos"
     folder.mkdir(exist_ok=True)
     return jsonify(sorted(p.name for p in folder.iterdir() if p.suffix.lower() in VIDEO_TYPES))

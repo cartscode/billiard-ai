@@ -103,6 +103,8 @@ Run `python -m unittest -v test_local` for the standard-library regression tests
 
 ## Sharks match desk
 
+Start it with `python run_desk.py`, or `python run_desk.py --simulation` to practise with made-up sources. It opens on `http://127.0.0.1:5020/`, on this computer only, and keeps simulated records apart from real ones. See [the Milestone 1 handoff](docs/m1/README.md).
+
 Run `python -m flask --app App run --port 5015` from the project directory. Open [the desk](http://127.0.0.1:5015/) in one operator tab. Additional displays should use the broadcast links. The original dashboard is at /legacy. A running process must load the new backend before it can show the wizard. Keep different server instances on separate data stores.
 
 ### Match setup
@@ -126,6 +128,6 @@ Every camera shot waits in the Camera call panel and changes nothing public unti
 
 Camera shots can include a local screenshot, timed JPEG replay (up to 180 frames), motion paths, estimated contact, shot duration and mean detected-ball confidence. This confidence measures object detections, not the probability that the referee decision is correct. Manually entered shots have no camera replay. The referee inventory suppresses pocketed balls until an undo, respot or next rack.
 
-Reports opens saved matches and six-sheet Excel exports. The Players page manages profiles and career records. Settings saves venue and table presets in this browser and supports JSON import and export. Exports omit viewer links, credentials, matches and portraits. The source link stays local. Keep local clip storage under review and disable it in detection settings when unnecessary.
+Reports opens saved matches and six-sheet Excel exports. The Players page manages profiles and career records. Settings saves venue and table presets in this browser and supports JSON import and export. Exports omit viewer links, credentials, matches and portraits. The source link stays local. Clip recording is off by default. If you switch it on in detection settings, delete old clips by hand.
 
 Training uses the local GPU. ChatGPT and Claude may assist with settings through the prompt handoff or separately configured API access. Experimental model runs stay under runs. See the [wizard evaluation](results/wizard-evaluation.md) and [earlier configuration audit](results/desk-configuration.md).

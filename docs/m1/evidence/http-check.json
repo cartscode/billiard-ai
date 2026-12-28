@@ -1,0 +1,30 @@
+{
+ "other website reads the score": 403,
+ "other website sends an action": 403,
+ "foreign host name": 403,
+ "own page": 200,
+ "ten identical clicks": {
+  "accepted": 1,
+  "refused": 9,
+  "shots": 1
+ },
+ "save one shot": {
+  "n": 200,
+  "p50_ms": 22.3,
+  "p95_ms": 39.8,
+  "max_ms": 94.4
+ },
+ "operator refresh": {
+  "n": 200,
+  "p50_ms": 38.4,
+  "p95_ms": 47.5,
+  "max_ms": 54.3
+ },
+ "public score": {
+  "n": 200,
+  "p50_ms": 17.3,
+  "p95_ms": 30.1,
+  "max_ms": 48.4
+ },
+ "shots in match at the end": 201
+}

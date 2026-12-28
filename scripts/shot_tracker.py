@@ -189,7 +189,13 @@ class ShotTracker:
                        for name, tr in self.tracks.items()
                        if name in ("1_ball", "9_ball") and not self._gone(tr, t)
                        for i, (pos, score, _) in enumerate(yellow))
+        seen = {label for _, _, label in yellow}
         for distance, _, name, i in pairs:
+            # The 9 can roll through the spot a moving 1 just left. Only a ball at rest, or one
+            # whose own number is not in view, may be matched to the other number by position.
+            if yellow[i][2] != name and name in seen \
+                    and self.tracks[name].speed() >= self.cfg["still_speed"]:
+                continue
             if distance < 0.012 and name not in found and i not in used:
                 if all(math.dist(yellow[i][0], v[0]) >= 0.009 for v in found.values()):
                     found[name] = yellow[i]

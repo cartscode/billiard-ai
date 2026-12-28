@@ -26,8 +26,9 @@ function renderCalls(s,archive){
  ui+=clashes.map(n=>'<p class="warn callNote"><b>Shot '+n+' claims a ball that an earlier shot already took.</b> <button data-edit="'+s.match.shots[n-1].event_index+'">Edit shot '+n+'</button></p>').join('')
  if(q){
   const r=q.row,busy=calling?' disabled':'',open=q.pending
-  ui+='<div class="row spread"><h2>Camera call'+(deskQueue.length>1?' · 1 of '+deskQueue.length:'')+'</h2><small>'+(open?(q.live?'Shot in progress':'Shot was interrupted'):'Not public yet')+' · '+clockText(q.time)+'</small></div>'
+  ui+='<div class="row spread"><h2>Camera call'+(deskQueue.length>1?' · 1 of '+deskQueue.length:'')+'</h2><small>'+(open?(q.live?'Shot in progress':'Shot was interrupted'):'Not public yet')+' · '+clockText(q.time)+(q.origin?' · '+esc(q.origin):'')+'</small></div>'
   ui+='<p class="callResult"><b>'+esc(r?r.player+' · '+r.result+(r.balls?' · '+r.balls:''):Object.keys(q.entries).length?'Seen entering a pocket: '+Object.keys(q.entries).map(k=>k.replace('_ball','').replace('cue','cue ball')).join(', '):'No result yet')+'</b>'+(r?'<br>Score becomes '+esc(r.score_after)+' · Next '+esc(r.next_player):'')+'</p>'
+  if(q.repeat)ui+='<p class="warn"><b>This moment of the recording was already decided as shot '+q.repeat+'.</b> Reject it unless that was a different shot.</p>'
   if(q.error)ui+='<p class="warn">'+esc(q.error)+'</p>'
   if(q.seen_again.length)ui+='<p class="warn">Still visible on the table: '+q.seen_again.join(', ')+'. Check before confirming.</p>'
   if(q.foul_guess)ui+='<p class="warn">Possible foul: '+esc(q.foul_guess)+'. The camera cannot be sure. You decide.</p>'
@@ -93,7 +94,24 @@ function editShot(index){
  const r=match.shots.find(r=>r.event_index===index)
  if(r)openForm({mode:'edit',index,title:'Edit shot '+r.number},r,match.players.findIndex(p=>p.id===r.id))
 }
-async function removeShot(){if(form.mode==='edit'&&await act('remove',{index:form.index})){closeForm();refresh()}}
+async function removeShot(b){
+ if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Press again to remove';setTimeout(()=>{delete b.dataset.sure;b.textContent='Remove this shot'},4000);return}
+ if(form.mode==='edit'&&await act('remove',{index:form.index})){closeForm();refresh()}
+}
+// Say what an operator action did to the public match.
+let changeTimer
+function showChange(op,was,now){
+ const verb={confirm:'Call confirmed',shot:'Shot saved',edit:'Shot edited',remove:'Shot removed',undo:'Last action undone',reject:'Call rejected',review:'Shot reviewed'}[op]
+ if(!verb||!was||!now||was.key!==now.key)return
+ const parts=[verb+'.'],a=was.score.join('–'),b=now.score.join('–')
+ parts.push(a===b?'Score stays '+b+'.':'Score '+a+' → '+b+'.')
+ if(was.current!==now.current)parts.push('Now shooting: '+now.players[now.current].name+'.')
+ const back=now.remaining.filter(n=>!was.remaining.includes(n)),down=was.remaining.filter(n=>!now.remaining.includes(n))
+ if(a===b&&down.length)parts.push('Off the table: '+down.join(', ')+'.')
+ if(a===b&&back.length)parts.push('Back on the table: '+back.join(', ')+'.')
+ $('changed').textContent=parts.join(' ');$('changed').hidden=false
+ clearTimeout(changeTimer);changeTimer=setTimeout(()=>$('changed').hidden=true,6000)
+}
 $('calls').addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return
  const d=b.dataset

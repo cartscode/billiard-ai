@@ -1,0 +1,31 @@
+# Operator quick start
+
+**Nothing the camera says is public until you decide it.** Calls wait as long as you need.
+
+1. Match setup: choose the source, press **Test connection and angles**, and check that the picture is the right table.
+2. Enter players, confirm who is who, choose who breaks, then **Start**.
+3. Watch the yellow-edged **Camera call** card. Decide the oldest call first.
+
+| Key | Does |
+|---|---|
+| Enter | Confirm |
+| 1–9 | Change which balls were potted |
+| F / N | Foul / No foul, when the camera can only guess |
+| E | Correct the details |
+| X | Reject. It was not a shot |
+| R | Replay, if clip recording is on |
+
+After each decision the desk shows what changed, for example "Score 0–0 → 1–0".
+
+| Problem | Do this |
+|---|---|
+| Pressed the wrong key | **Undo last action**. The camera call comes back |
+| An older shot is wrong | Open it in the shot log, then **Edit** or **Remove**. Later scores are worked out again |
+| Camera missed a shot | **Add shot** |
+| "Still visible on the table" | Look at the table. Correct or reject the call |
+| "Already decided as shot N" | The recording was played again. Reject it |
+| Camera stopped, slow or wrong | Decide the waiting calls, then keep scoring with **Add shot** |
+| "The match changed on another screen" | Check the score, then try again |
+| The whole desk fails | The stream is not affected. Keep score on paper, restart the desk, add the missing shots |
+
+The camera cannot reliably judge first contact, rails, intent or who is shooting. Those are always your decision.

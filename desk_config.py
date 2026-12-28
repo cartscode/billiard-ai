@@ -27,7 +27,7 @@ CHOICES = {
         ["9ball-full60.pt", "9ball-reviewed.pt", "9ball-racks.pt"],
         "Ball detector",
     ),
-    "replay": ("on", ["on", "off"], "Local shot clips"),
+    "replay": ("off", ["off", "on"], "Local shot clips"),
     "accent": ("teal", ["teal", "blue", "gold"], "Broadcast accent"),
 }
 DEFAULTS = {k: spec[0] for k, spec in {**NUMBERS, **CHOICES}.items()}

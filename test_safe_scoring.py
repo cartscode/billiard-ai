@@ -337,7 +337,7 @@ def test_manual_scoring_works_after_the_camera_process_fails(client, monkeypatch
     monkeypatch.setattr(arena_capture, "run", broken)
     d = Desk(client, break_start=False)
     d.begin()
-    desk.capture(dict(key=d.key), d.key)
+    desk.capture(dict(key=d.key, sources=["0"], settings=desk.DEFAULTS), d.key)
     assert d.state["status"] == "Capture error · camera lost" and not d.state["running"]
     d.post("shot", kind="Legal", pots=[1])
     d.post("shot", kind="Legal", pots=[9])

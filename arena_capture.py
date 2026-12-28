@@ -6,11 +6,9 @@ from collections import deque
 
 import cv2
 import numpy as np
-from ultralytics import YOLO
 
 from desk_config import DEFAULTS
 from scripts.arena_live import Camera, Clip, usable
-from scripts.detector import Detector
 from scripts.fit_jerseys import KITS, MODEL, Jerseys, features
 from scripts.player_tracks import PlayerTracks, overlap, suggest
 from scripts.pot_watch import PotWatch
@@ -18,6 +16,21 @@ from scripts.rack_watch import RackWatch
 from scripts.shot_tracker import ShotTracker
 from scripts.view_check import ViewGate
 from scripts.view_check import view as camera_view
+
+YOLO = Detector = None  # loaded by networks(), only when a real source starts
+
+
+def networks():
+    global YOLO, Detector
+    try:
+        if YOLO is None:
+            from ultralytics import YOLO
+        if Detector is None:
+            from scripts.detector import Detector
+    except (ImportError, OSError) as exc:  # Not installed, or blocked by a Windows policy.
+        raise ValueError(
+            "The ball detector cannot run on this computer. Use manual scoring."
+        ) from exc
 
 
 def active_detections(tracker, dets, remaining):
@@ -186,6 +199,11 @@ def run(config, stop, publish, record, scan=False):
     live = config["live"]
     feeds = []
     diagnostic = config.get("diagnostic", False)
+    simulated = config.get("simulation")
+    if simulated and scan:
+        raise ValueError("Simulated sources have no players. Turn off automatic assignment.")
+    if not simulated:
+        networks()
     tuning = config.get("settings", DEFAULTS)
     switching = (
         diagnostic
@@ -250,14 +268,14 @@ def run(config, stop, publish, record, scan=False):
         "shots": 0,
     }
     device = {"cpu": "cpu", "auto": None, "cuda": 0}[tuning["device"]]
-    model = (
+    model = simulated or (
         None if scan else Detector(weights="models/" + tuning["model"], device=device)
     )
     if model and tuning["size"] != "dual":
         model.sizes = (int(tuning["size"]),)
     device = model.device if model else ("cpu" if device is None else device)
-    stance = YOLO(str(MODEL.with_name("arena-stance.pt")))
-    head = Jerseys() if MODEL.exists() else None
+    stance = None if simulated else YOLO(str(MODEL.with_name("arena-stance.pt")))
+    head = Jerseys() if MODEL.exists() and not simulated else None
     general = YOLO(str(MODEL.parents[1] / "yolo26n.pt")) if live else None
     tracks = PlayerTracks()
     history = deque()
@@ -266,7 +284,9 @@ def run(config, stop, publish, record, scan=False):
     try:
         for src in config["sources"]:
             feeds.append(
-                config["receiver"]
+                simulated
+                if simulated
+                else config["receiver"]
                 if src == "vdo"
                 else Camera(int(src), cv2.CAP_ANY)
                 if live
@@ -325,7 +345,7 @@ def run(config, stop, publish, record, scan=False):
                     # Retain recent side-view aiming votes only across a direct cut.
                     if label != "top":
                         history.clear()
-            if (not switching or label == "side" or len(pair) > 1) and (
+            if not simulated and (not switching or label == "side" or len(pair) > 1) and (
                 scan or i % 2 or live
             ):
                 persons, aim = classify(

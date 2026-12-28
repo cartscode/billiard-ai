@@ -92,3 +92,43 @@ def test_ball_that_rolls_back_out_is_not_potted_and_stays_tracked():
     assert potted(events) == []
     assert "9_ball" in t.tracks
     assert [e["ball"] for e in events if e["type"] == "pocket_exit"] == ["9_ball"]
+
+
+def yellow_run(one, nine, seed, labels=lambda i: ("1_ball", "9_ball")):
+    """Play a 1 and a 9 along two paths. Returns the tracker and its events."""
+    rng, t, events = random.Random(seed), tracker(), []
+    for i in range(60):
+        dets = [box("pocket", x, y, 0.035, 0.062) for x, y in POCKETS] + [cue(i)]
+        for name, spot in zip(labels(i), (one(i), nine(i))):
+            if spot:
+                dets.append(box(name, spot[0] + rng.gauss(0, 1) / 1920, spot[1] + rng.gauss(0, 1) / 1080))
+        events += t.update(dets, i / 10)
+    return t, events
+
+
+def line(a, b, i, start, stop):
+    part = min(max((i - start) / (stop - start), 0), 1)
+    return a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part
+
+
+def test_nine_rolling_through_the_ones_old_spot_does_not_swap_them():
+    def one(i):
+        return line((0.64, 0.5), (0.82, 0.8), i, 16, 26) if i < 28 else None
+
+    def nine(i):
+        return line((0.67, 0.5), (0.70, 0.68), i, 16, 28)
+
+    for seed in range(100):
+        t, events = yellow_run(one, nine, seed)
+        assert potted(events) == [1], seed
+        assert "9_ball" in t.tracks and "1_ball" not in t.tracks
+
+
+@pytest.mark.parametrize("mixed", [("9_ball", "1_ball"), ("1_ball", "1_ball"), ("9_ball", "9_ball")])
+def test_brief_label_mix_up_between_resting_yellows_keeps_both(mixed):
+    def labels(i):
+        return mixed if 20 <= i < 24 else ("1_ball", "9_ball")
+
+    t, _ = yellow_run(lambda i: (0.6, 0.4), lambda i: (0.7, 0.6), 1, labels)
+    assert t.tracks["1_ball"].pos[0] == pytest.approx(0.6, abs=0.005)
+    assert t.tracks["9_ball"].pos[0] == pytest.approx(0.7, abs=0.005)

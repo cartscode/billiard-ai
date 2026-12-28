@@ -1,0 +1,23 @@
+# Before a venue pilot
+
+**Capture:** one clean overhead recording and, if possible, one side recording from the same moment.
+
+- [ ] Overhead feed has no cuts, graphics, replays or audience shots
+- [ ] All six pockets and the whole table are visible, and the camera does not move
+- [ ] 1080p, at least 30 frames per second, exposure and focus locked
+- [ ] A clap or light flash visible in both feeds at the start and end, to measure skew
+- [ ] At least one full rack, including lineup, lift and break
+- [ ] Known examples, noted with times: scratch, ball left on the lip, rattle, foul 9, safety
+- [ ] Player consent for recording and for any training use
+- [ ] A written note of which parts may be used for development and which stay sealed
+
+**Check on the match-night PC**
+
+- [ ] PyTorch loads and `python -m pytest` passes
+- [ ] Desk plus OBS for one hour: frame rate, dropped stream frames, GPU, memory, temperature
+- [ ] Analysis stays above 5 frames per second. Below 3, score by hand
+- [ ] Time from ball drop to call on screen
+- [ ] Unplug and reconnect each camera
+- [ ] Compare every camera call with a person's score sheet. Count wrong, missed and extra calls
+- [ ] House rules signed off by the person responsible
+- [ ] Broadcast page looks right inside OBS

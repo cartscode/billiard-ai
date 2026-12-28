@@ -1,0 +1,85 @@
+{
+ "SIMULATED 1 - break and a clean 9": {
+  "public_score": "1-0",
+  "public_shots": 2,
+  "public_pots": [
+   1,
+   9
+  ],
+  "public_fouls": [],
+  "waiting_shots": 0,
+  "waiting_pots": []
+ },
+ "SIMULATED 2 - disputed shots": {
+  "public_score": "0-1",
+  "public_shots": 4,
+  "public_pots": [
+   1,
+   9
+  ],
+  "public_fouls": [
+   "Wrong first ball",
+   "Scratch"
+  ],
+  "waiting_shots": 0,
+  "waiting_pots": []
+ },
+ "SIMULATED 3 - camera cut, replay and unplugged feed": {
+  "public_score": "0-0",
+  "public_shots": 4,
+  "public_pots": [
+   1
+  ],
+  "public_fouls": [
+   "No rail",
+   "No rail",
+   "No rail"
+  ],
+  "waiting_shots": 0,
+  "waiting_pots": []
+ },
+ "Audit probe P1: uncertain 9": {
+  "public_score": "1-0",
+  "public_shots": 1,
+  "public_pots": [
+   9
+  ],
+  "public_fouls": [],
+  "waiting_shots": 0,
+  "waiting_pots": []
+ },
+ "Audit probe P3: three guessed fouls": {
+  "public_score": "0-1",
+  "public_shots": 3,
+  "public_pots": [],
+  "public_fouls": [
+   "Wrong first ball",
+   "Wrong first ball",
+   "Wrong first ball"
+  ],
+  "waiting_shots": 0,
+  "waiting_pots": []
+ },
+ "Audit probe P4: thirteen uncertain nines": {
+  "public_score": "13-0",
+  "public_shots": 13,
+  "public_pots": [
+   9,
+   9,
+   9,
+   9,
+   9,
+   9,
+   9,
+   9,
+   9,
+   9,
+   9,
+   9,
+   9
+  ],
+  "public_fouls": [],
+  "waiting_shots": 0,
+  "waiting_pots": []
+ }
+}

@@ -1,5 +1,6 @@
 """Local match desk. Keep one active session and a durable ledger per match."""
 
+import hashlib
 import io
 import json
 import os
@@ -15,10 +16,12 @@ from flask import Blueprint, Response, abort, jsonify, request, send_file
 
 from desk_config import NUMBERS, CHOICES, DEFAULTS, settings
 from referee import FOULS, score
+import simulation
 
 bp = Blueprint("desk", __name__, url_prefix="/desk")
 ROOT = Path(__file__).resolve().parent
 STORE = ROOT / ".local" / "matches"
+SIMULATION = False  # set by run_desk.py --simulation, together with a separate STORE
 lock = threading.RLock()
 # Fouls the camera can only guess from first movement and rail evidence.
 GUESSED = ("Wrong first ball", "No rail", "Illegal break", "No contact")
@@ -140,16 +143,33 @@ def queue_view(m):
             dict(
                 id=p["capture_id"],
                 time=p.get("time"),
+                origin=p.get("origin"),
                 pending=bool(p.get("pending")),
                 live=bool(p.get("pending") and call is calls[-1] and session.get("running")),
                 entries=entries,
                 row=row,
                 foul_guess=guessed_foul(p, row),
                 error=call["error"],
+                repeat=repeat(m, p),
                 seen_again=[n for n in pots if str(n) in seen],
             )
         )
     return view
+
+
+def repeat(m, p):
+    """Number of the shot already decided at this moment of this recording, if any."""
+    if p.get("time") is None or str(p.get("origin", "")).isdecimal() or p.get("origin") in (None, "", "vdo"):
+        return None  # A live source cannot show the same moment twice.
+    return next(
+        (
+            r["number"]
+            for r in score(m)["shots"]
+            for e in [m["events"][r["event_index"]]]
+            if e.get("origin") == p["origin"] and abs((e.get("time") or -9) - p["time"]) < 1
+        ),
+        None,
+    )
 
 
 def guessed_foul(p, row):
@@ -158,7 +178,7 @@ def guessed_foul(p, row):
 
 def note(m, action, original, number):
     """Audit trail. Paths and clip timing stay out; they are large and never edited."""
-    kept = {k: v for k, v in original.items() if k not in ("paths", "clip_times")}
+    kept = {k: v for k, v in bare(original).items() if k != "call"}
     m["edits"].append(
         dict(
             action=action,
@@ -167,6 +187,11 @@ def note(m, action, original, number):
             at=datetime.now().isoformat(timespec="seconds"),
         )
     )
+
+
+def bare(call):
+    """A camera call without its large parts, which its decided shot keeps."""
+    return {k: v for k, v in call.items() if k not in ("paths", "clip_times")}
 
 
 def oldest(m, capture_id):
@@ -357,6 +382,12 @@ def camera_event(m, e):
     persist(m)
 
 
+def fingerprint(name):
+    """Model name and the start of its SHA-256, so a disputed call can be traced."""
+    path = ROOT / "models" / name
+    return f"{name} {hashlib.sha256(path.read_bytes()).hexdigest()[:8]}" if path.is_file() else name
+
+
 def capture(config, key):
     diagnostic = config.get("diagnostic", False)
     config["labels"] = labels
@@ -382,15 +413,20 @@ def capture(config, key):
     def record(e):
         if diagnostic or not key:
             return
+        if e.get("pending") or e.get("kind"):
+            e.update(origin=origin, model=model)
         with lock:
             camera_event(load(key), e)
 
+    origin = model = None
     status = (
         "Angle check complete" if diagnostic else "Stopped" if key else "Scan complete"
     )
     try:
         from arena_capture import run
 
+        origin = " + ".join(Path(str(s)).name for s in config["sources"])
+        model = "simulated" if config.get("simulation") else fingerprint(config["settings"]["model"])
         run(config, stop, publish, record, not key and not diagnostic)
     except EOFError:
         status = "Recording ended"
@@ -465,13 +501,75 @@ def media(key, clip, index):
     return send_file(path, mimetype="image/jpeg", max_age=86400)
 
 
+def revision(m):
+    """Grows with every operator change to the ledger, and never with a camera event."""
+    return len(m["events"]) + 2 * len(m["edits"])
+
+
+def decided(m, e, action):
+    """Stamp who changed the shot and which revision made it public."""
+    e.setdefault("event_id", e.get("capture_id") or uuid.uuid4().hex)
+    e["decision"] = dict(
+        action=action,
+        at=datetime.now().isoformat(timespec="seconds"),
+        revision=revision(m) + 1,
+    )
+    return e
+
+
 def public(m):
     """The confirmed match. Waiting camera calls never appear here."""
     s = score(m)
-    hidden = ("events", "proposals", "seen_again")
+    for row in s["shots"]:
+        e = m["events"][row["event_index"]]
+        decision = e.get("decision", {})
+        row.update(
+            event_id=e.get("event_id"),
+            status=decision.get("action", "confirmed" if e.get("reviewed") else "recorded"),
+            revision=decision.get("revision"),
+            model=e.get("model"),
+            origin=e.get("origin"),
+        )
+    hidden = ("events", "proposals", "seen_again", "last_rejected")
     return (
-        {k: v for k, v in m.items() if k not in hidden} | s | dict(conflicts=conflicts(m, s))
+        {k: v for k, v in m.items() if k not in hidden}
+        | s
+        | dict(
+            conflicts=conflicts(m, s),
+            revision=revision(m),
+            simulation=bool(m.get("simulation")),
+        )
     )
+
+
+@bp.get("/public")
+def public_score():
+    """Everything the broadcast page may know. No waiting calls, settings, profiles or sources."""
+    with lock:
+        m = load(request.args.get("id"))
+        live = session["running"] and not request.args.get("id")
+        shown = None
+        if m:
+            p = public(m)
+            # Matches from an older desk can still hold open or unreviewed camera calls.
+            rows = [r for r in p["shots"] if not r.get("capture_id") and not r["review"]]
+            keep = ("score", "rack", "phase", "winner", "current", "remaining", "hand", "stats",
+                    "simulation", "revision")
+            person = ("name", "nickname", "team", "nationality", "photo", "kit", "identifier")
+            shown = {k: p.get(k) for k in keep} | dict(
+                venue=m.get("venue", ""),
+                look={k: m.get("settings", {}).get(k) for k in ("accent", "rotation")},
+                players=[{k: x.get(k, "") for k in person} for x in m["players"]],
+                last={k: rows[-1][k] for k in ("number", "player", "result", "balls")}
+                if rows
+                else None,
+            )
+        return jsonify(
+            match=shown,
+            running=bool(live),
+            seconds=session.get("seconds"),
+            clean=bool(labels["clean"]),
+        )
 
 
 @bp.get("/state")
@@ -502,6 +600,7 @@ def state():
             **info,
             labels=labels,
             confirmation_required=True,
+            simulation=SIMULATION,
             queue=queue_view(m) if m and not request.args.get("id") else [],
             seen_again=m.get("seen_again", {}) if m and not request.args.get("id") else {},
             guided=True,
@@ -548,6 +647,13 @@ def image(name):
 def sources(d):
     live = bool(d.get("live"))
     src = d.get("sources", [])
+    if SIMULATION and src:
+        if live or len(src) != 1 or src[0] not in simulation.SCENES:
+            raise ValueError("Simulation mode only plays simulated sources")
+        start = float(d.get("start", 0))
+        if not 0 <= start < 86400:
+            raise ValueError("Invalid start time")
+        return dict(live=False, start=start, sources=src, simulation=simulation.Source(src[0], start))
     if src == ["vdo"] and view_id():
         return dict(live=True, start=0, sources=src, receiver=BrowserFeed())
     if len(src) > 2 or len(set(src)) != len(src):
@@ -688,6 +794,7 @@ def action():
                         break_start=d.get("break_start", True),
                         auto_break=d.get("auto_break", False),
                         source=d.get("sources", []),
+                        simulation=SIMULATION,
                     )
                     persist(m)
                     save(STORE / "current.json", key)
@@ -722,7 +829,7 @@ def action():
                             status="Waiting for VDO.Ninja",
                         )
                     threading.Thread(
-                        target=capture, args=(cfg, key), daemon=True
+                        target=capture, args=(cfg, key), daemon=True, name="capture"
                     ).start()
                 elif not key:
                     raise ValueError("Select a video or camera")
@@ -736,6 +843,11 @@ def action():
             m = load()
             if not m or m["key"] != d.get("key"):
                 raise ValueError("Refresh the active match")
+            if d.get("revision", revision(m)) != revision(m):
+                return jsonify(
+                    error="The match changed on another screen or by an earlier click. "
+                    "Check it, then try again."
+                ), 409
             s = score(m)
             events = m["events"]
             if op == "play" and s["winner"] is None:
@@ -778,9 +890,9 @@ def action():
                         raise ValueError(
                             "Only a non-break miss can be marked as safety"
                         )
-                    events[index] = dict(original, kind="Safety", reviewed=True)
+                    events[index] = decided(m, dict(original, kind="Safety", reviewed=True), "edited")
                 elif decision == "Accept":
-                    events[index] = dict(original, reviewed=True)
+                    events[index] = decided(m, dict(original, reviewed=True), "confirmed")
                 else:
                     raise ValueError("Invalid review")
                 m["edits"].append(
@@ -798,7 +910,7 @@ def action():
                 call = forecast(m)[1][0]
                 if call["error"]:
                     raise ValueError(call["error"])
-                e = dict(p, reviewed=True)
+                e = dict(p, reviewed=True, call=bare(p))
                 guess = guessed_foul(p, call["row"])
                 if guess and type(d.get("foul")) is not bool:
                     raise ValueError("Choose foul or no foul")
@@ -809,14 +921,17 @@ def action():
                     e["kind"] = call["row"]["foul"] or "Legal"
                 m["proposals"].pop(0)
                 note(m, "Confirmed", p, len(s["shots"]) + 1)
+                decided(m, e, "confirmed")
                 append(m, e)
                 return jsonify(ok=True)
             elif op == "reject":
                 p = next((p for p in m.get("proposals", []) if p["capture_id"] == d["id"]), None)
                 if p is None:
                     raise ValueError("This call was already decided")
+                position = m["proposals"].index(p)
                 m["proposals"].remove(p)
                 note(m, "Rejected", p, None)
+                m["last_rejected"] = dict(call=p, position=position, revision=revision(m))
             elif op == "dismiss":
                 m.get("seen_again", {}).pop(str(int(d["ball"])), None)
             elif op in ("edit", "remove"):
@@ -843,19 +958,22 @@ def action():
                     }
                     events[index] = e
                     note(m, "Edited", original, number)
+                    e["decision"] = dict(decided(m, e, "edited")["decision"], revision=revision(m))
                 rephase(m)
+            elif op == "undo" and m.get("last_rejected", {}).get("revision") == revision(m):
+                # The latest action was a reject, so give that call back and nothing else.
+                back = m.pop("last_rejected")
+                m["proposals"].insert(back["position"], back["call"])
+                note(m, "Undo reject", back["call"], None)
             elif op == "undo":
                 if not events:
                     raise ValueError("No events")
                 set_phase(m, "playing")
-                m["edits"].append(
-                    dict(
-                        action="Undo",
-                        event=json.dumps(events.pop()),
-                        number=len(s["shots"]),
-                        at=datetime.now().isoformat(timespec="seconds"),
-                    )
-                )
+                e = events.pop()
+                note(m, "Undo", e, len(s["shots"]))
+                if e.get("call"):  # The camera call waits for a decision again.
+                    large = {k: e[k] for k in ("paths", "clip_times") if k in e}
+                    m.setdefault("proposals", []).insert(0, dict(e["call"], **large))
                 m["push_pending"] = False
             elif op == "push" and s["push"]:
                 m["push_pending"] = not m.get("push_pending", False)
@@ -875,6 +993,8 @@ def action():
                     else None,
                     recorded_at=datetime.now().isoformat(timespec="seconds"),
                 )
+                if e["kind"] != "Auto":
+                    e["reviewed"] = True  # The operator stated the result.
                 calls = m.get("proposals", [])
                 push = False
                 if d.get("resolve") and any(p["capture_id"] == d["resolve"] for p in calls):
@@ -885,12 +1005,13 @@ def action():
                             k: p[k]
                             for k in (
                                 "time", "aim", "seconds", "duration", "confidence", "clip",
-                                "clip_times", "paths", "recorded_at",
+                                "clip_times", "paths", "recorded_at", "origin", "model", "capture_id",
                             )
                             if k in p
                         },
                         source="Manual review",
                         reviewed=True,
+                        call=bare(p),
                         pocket_entries={
                             k: v
                             for k, v in p.get("pocket_entries", {}).items()
@@ -919,6 +1040,7 @@ def action():
                 elif any(not p.get("pending") for p in calls):
                     raise ValueError("Decide the waiting camera calls first")
                 m["push_pending"] = push
+                decided(m, e, "corrected" if d.get("resolve") else "manual")
                 append(m, e)
                 return jsonify(ok=True)
             else:
@@ -931,9 +1053,13 @@ def action():
 
 @bp.get("/excel/<key>")
 def excel(key):
-    from openpyxl import Workbook
-    from openpyxl.styles import Font, PatternFill
-    from openpyxl.utils import get_column_letter
+    try:
+        from openpyxl import Workbook
+        from openpyxl.styles import Font, PatternFill
+        from openpyxl.utils import get_column_letter
+    except ImportError:
+        text = "Excel export needs the openpyxl package on this computer. The match is saved."
+        return text, 503, {"Content-Type": "text/plain"}
 
     with lock:
         m = load(key)

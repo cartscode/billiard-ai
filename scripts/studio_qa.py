@@ -118,6 +118,7 @@ if __name__ == "__main__":
     cycle = int(sys.argv[1])
     root = Path(os.getenv("STANCE_ROOT", "runs/broadcast30"))
     weight = root / f"cycle{cycle}" / "weights/best.pt"
+    arena_capture.networks()
     original = arena_capture.YOLO
     with tempfile.TemporaryDirectory() as temp:
         desk.STORE = Path(temp)

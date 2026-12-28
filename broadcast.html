@@ -58,13 +58,14 @@ function render(){
  document.body.style.setProperty('--teal',({blue:'#70c3ff',gold:'#ffd168',teal:'#42efcd'})[m?.settings?.accent]||'#42efcd')
  const displayLive=mode==='auto'&&running&&m?.phase==='playing'&&seconds!=null
  $('program').hidden=!displayLive;$('show').style.display=displayLive?'none':'grid'
- const recent=m?.shots.at(-1)
+ // Only decided shots are public. Matches from an older desk can still hold open calls.
+ const recent=m?.shots.filter(r=>!r.capture_id&&!r.review).at(-1)
  $('liveInfo').hidden=!displayLive||clean
  if(displayLive&&!clean){
   const player=m.players[m.current]
   const names=m.players.map(p=>p.nickname||p.name)
   const side=i=>names.filter((_,j)=>j%2===i).join(' / ')
-  const lastShot=recent?['#'+m.shots.length,recent.player,recent.result,recent.balls?'Potted '+recent.balls:'',recent.review?'Review pending':''].filter(Boolean).join(' · '):'Opening shot'
+  const lastShot=recent?['#'+recent.number,recent.player,recent.result,recent.balls?'Potted '+recent.balls:''].filter(Boolean).join(' · '):'Opening shot'
   $('liveInfo').innerHTML='<strong>'+esc(side(0))+' &nbsp; '+m.score.join(' – ')+' &nbsp; '+esc(side(1))+'</strong> &nbsp; Rack '+m.rack+' · '+esc(player.nickname||player.name)+(m.hand?' · Ball in hand':'')+'<br>'+esc(lastShot)+' &nbsp; | &nbsp; On table '+m.remaining.join(' ')
  }
  if(displayLive){if(!$('program').hasAttribute('src'))$('program').src='/desk/program';last='';return}
@@ -76,7 +77,7 @@ function render(){
  else{
  let players=m.players,st=m.stats
  foot=(m.venue?esc(m.venue.slice(0,22))+' · ':'')+'Race to 13 &nbsp; / &nbsp; '+(n===4?'Scotch doubles':'Singles')+' &nbsp; / &nbsp; Rack '+m.rack
- if(recent)foot+=' &nbsp; / &nbsp; #'+m.shots.length+' · '+esc(recent.result)+(recent.balls?' · '+esc(recent.balls):'')
+ if(recent)foot+=' &nbsp; / &nbsp; #'+recent.number+' · '+esc(recent.result)+(recent.balls?' · '+esc(recent.balls):'')
  if(solo){
  let i=(mode==='solo'?active:idx-n/2)%n,p=players[i]
  heading='Player spotlight'

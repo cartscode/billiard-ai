@@ -20,6 +20,9 @@ bp = Blueprint("desk", __name__, url_prefix="/desk")
 ROOT = Path(__file__).resolve().parent
 STORE = ROOT / ".local" / "matches"
 lock = threading.RLock()
+# Fouls the camera can only guess from first movement and rail evidence.
+GUESSED = ("Wrong first ball", "No rail", "Illegal break", "No contact")
+RERACK_S = 10  # after a rack ends, its last balls may be back on the table this soon
 session = {"status": "Ready", "running": False, "crops": {}}
 stop = threading.Event()
 active_config = {}
@@ -41,7 +44,13 @@ def save(path, data):
     path.parent.mkdir(exist_ok=True, parents=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf8")
-    os.replace(tmp, path)
+    for wait in (0.02, 0.05, 0.1, 0.2, 0.4, None):
+        try:
+            return os.replace(tmp, path)
+        except PermissionError:  # A virus scanner or sync client can hold the file briefly.
+            if wait is None:
+                raise
+            time.sleep(wait)
 
 
 def load(key=None):
@@ -61,18 +70,170 @@ def set_phase(m, phase):
 
 def persist(m):
     state = score(m)
+    inventory = table(m, state)
+    m["seen_again"] = {
+        n: t for n, t in m.get("seen_again", {}).items() if int(n) in inventory["watched"]
+    }
     save(STORE / (m["key"] + ".json"), m)
     if active_config.get("key") == m["key"]:
-        active_config["remaining"] = (
-            tuple(state["remaining"]) if state["winner"] is None else ()
-        )
+        active_config.update(inventory)
     if state["winner"] is not None:
         stop.set()
     return state
 
 
-def append(m, e):
-    state = score(m)
+def forecast(m):
+    """What the ledger would say if every waiting camera call were confirmed in order.
+
+    Nothing here is saved or shown to the public.
+    """
+    trial = dict(m, events=list(m["events"]))
+    state, calls = score(trial), []
+    for p in m.get("proposals", []):
+        call = dict(proposal=p, row=None, won=False, error="")
+        calls.append(call)
+        if p.get("pending"):
+            continue
+        try:
+            before, state = apply(trial, dict(p), state)
+        except ValueError as exc:
+            call["error"] = str(exc)
+            continue
+        call.update(row=state["shots"][-1], won=len(state["racks"]) > len(before["racks"]))
+    return state, calls
+
+
+def table(m, state):
+    """Balls the capture loop should still track, and potted balls that should stay unseen.
+
+    A watched ball maps to the time its watch ends, or None while the rack lasts.
+    """
+    if state["winner"] is not None:
+        return dict(remaining=(), watched={})
+    ahead, calls = forecast(m)
+    watched = {n: None for n in range(1, 10) if n not in state["remaining"]}
+    for call in calls:
+        p, row = call["proposal"], call["row"]
+        if not row:
+            continue
+        pots = [] if row["respot"] else p.get("pots", [])
+        if call["won"]:
+            end = (p.get("time") or 0) + (p.get("duration") or 0) + RERACK_S
+            watched = {n: end for n in pots}
+        else:
+            watched.update({n: None for n in pots})
+    return dict(remaining=tuple(ahead["remaining"]), watched=watched)
+
+
+def queue_view(m):
+    """Waiting camera calls for the operator page, oldest first."""
+    if score(m)["winner"] is not None:
+        return []
+    calls = forecast(m)[1]
+    seen = m.get("seen_again", {})
+    view = []
+    for call in calls:
+        p, row = call["proposal"], call["row"]
+        entries = p.get("pocket_entries", {})
+        pots = p.get("pots", [])
+        view.append(
+            dict(
+                id=p["capture_id"],
+                time=p.get("time"),
+                pending=bool(p.get("pending")),
+                live=bool(p.get("pending") and call is calls[-1] and session.get("running")),
+                entries=entries,
+                row=row,
+                foul_guess=guessed_foul(p, row),
+                error=call["error"],
+                seen_again=[n for n in pots if str(n) in seen],
+            )
+        )
+    return view
+
+
+def guessed_foul(p, row):
+    return row["foul"] if row and p.get("kind") == "Auto" and row["foul"] in GUESSED else ""
+
+
+def note(m, action, original, number):
+    """Audit trail. Paths and clip timing stay out; they are large and never edited."""
+    kept = {k: v for k, v in original.items() if k not in ("paths", "clip_times")}
+    m["edits"].append(
+        dict(
+            action=action,
+            event=json.dumps(kept),
+            number=number,
+            at=datetime.now().isoformat(timespec="seconds"),
+        )
+    )
+
+
+def oldest(m, capture_id):
+    """The next call to decide. Later calls depend on it, so they have to wait."""
+    calls = m.get("proposals", [])
+    if not any(p["capture_id"] == capture_id for p in calls):
+        raise ValueError("This call was already decided")
+    if calls[0]["capture_id"] != capture_id:
+        raise ValueError("Decide the oldest call first")
+    return calls[0]
+
+
+def completed(events, index):
+    if (
+        not 0 <= index < len(events)
+        or events[index].get("pending")
+        or "turn" in events[index]
+        or events[index].get("pass")
+    ):
+        raise ValueError("Select a completed shot")
+    return events[index]
+
+
+def shot_facts(m, d, left):
+    """Validate what an operator says happened, for a new, corrected or edited shot."""
+    kind = d["kind"]
+    if kind not in FOULS + ["Legal", "Safety", "Push-out", "Auto"]:
+        raise ValueError("Invalid decision")
+    pots = [int(n) for n in d.get("pots", [])]
+    if not set(pots) <= set(left):
+        raise ValueError("Ball already pocketed")
+    first, rails = d.get("first"), d.get("rails")
+    if first is not None and first not in left:
+        raise ValueError("Invalid contact")
+    if rails is not None and rails not in range(11):
+        raise ValueError("Invalid rail count")
+    e = dict(kind=kind, pots=pots, first=first, rails=rails)
+    if d.get("player") is not None:
+        if d["player"] not in range(len(m["players"])):
+            raise ValueError("Invalid player")
+        e["player"] = d["player"]
+    return e
+
+
+def rephase(m):
+    """Match the phase to the ledger after an older shot changes."""
+    s = score(m)
+    if s["winner"] is not None:
+        set_phase(m, "final")
+    elif m.get("phase") in ("final", "break"):
+        set_phase(m, "break" if s["breaking"] and s["racks"] else "playing")
+
+
+def conflicts(m, s):
+    """Shots that claim a ball the ledger no longer has on the table, after an edit."""
+    return [
+        r["number"]
+        for r in s["shots"]
+        if not m["events"][r["event_index"]].get("pending")
+        and ", ".join(map(str, sorted(set(m["events"][r["event_index"]].get("pots", [])))))
+        != r["balls"]
+    ]
+
+
+def apply(m, e, state=None):
+    """Add one shot to the ledger in memory. Returns the state before and after it."""
+    state = state or score(m)
     if state["winner"] is not None:
         raise ValueError("Match complete")
     if e.get("source") == "Camera" and not m.get("auto_assign", True):
@@ -99,9 +260,20 @@ def append(m, e):
         else:
             e["source"] = "Turn order"
     m["events"].append(e)
-    updated = score(m)
-    if len(updated["racks"]) > len(state["racks"]):
-        set_phase(m, "final" if updated["winner"] is not None else "break")
+    try:
+        return state, score(m)
+    except ValueError:
+        m["events"].pop()
+        raise
+
+
+def append(m, e):
+    """Record a decided shot. Camera calls get here only through an operator."""
+    before, after = apply(m, e)
+    if after["winner"] is not None:
+        set_phase(m, "final")
+    elif len(after["racks"]) > len(before["racks"]) and not m.get("proposals"):
+        set_phase(m, "break")  # With calls still waiting, the next rack is already running.
     persist(m)
 
 
@@ -147,34 +319,42 @@ def on_rack(key, event, t, colors):
 
 
 def camera_event(m, e):
-    """Persist starts immediately. Only a matching finish can score the shot."""
-    e.setdefault("recorded_at", datetime.now().isoformat(timespec="seconds"))
-    if m.get("phase", "playing") != "playing" or score(m)["winner"] is not None:
+    """Queue what the camera saw. Nothing here can change the ledger or the public score."""
+    state = score(m)
+    if m.get("phase", "playing") != "playing" or state["winner"] is not None:
         return
-    events = m["events"]
+    if e.get("seen_again"):
+        if e["seen_again"] in table(m, state)["watched"]:
+            m.setdefault("seen_again", {}).setdefault(str(e["seen_again"]), e["time"])
+            persist(m)
+        return
+    e.setdefault("recorded_at", datetime.now().isoformat(timespec="seconds"))
+    calls = m.setdefault("proposals", [])
     if e.get("pending"):
-        events.append(e)
+        calls.append(e)
         persist(m)
         return
-    if e.get("capture_id"):
-        if (
-            not events
-            or not events[-1].get("pending")
-            or events[-1]["capture_id"] != e["capture_id"]
-        ):
-            return  # An operator has already resolved or undone this shot.
-        if e.get("entry"):
-            pending = events[-1]
-            pending.setdefault("pocket_entries", {})[e["entry"]] = [
-                e["pocket"],
-                e["time"],
-            ]
-            persist(m)
-            return
-        events.pop()
-    if m.pop("push_pending", False):
-        e["kind"] = "Push-out"
-    append(m, e)
+    index = next(
+        (
+            i
+            for i, p in enumerate(calls)
+            if p.get("pending") and p["capture_id"] == e.get("capture_id")
+        ),
+        None,
+    )
+    if index is None:
+        return  # An operator has already decided this shot.
+    if e.get("entry"):
+        entries = calls[index].setdefault("pocket_entries", {})
+        if e["pocket"]:
+            entries[e["entry"]] = [e["pocket"], e["time"]]
+        else:
+            entries.pop(e["entry"], None)
+    else:
+        if m.get("push_pending"):
+            e["kind"], m["push_pending"] = "Push-out", False
+        calls[index] = e
+    persist(m)
 
 
 def capture(config, key):
@@ -285,6 +465,15 @@ def media(key, clip, index):
     return send_file(path, mimetype="image/jpeg", max_age=86400)
 
 
+def public(m):
+    """The confirmed match. Waiting camera calls never appear here."""
+    s = score(m)
+    hidden = ("events", "proposals", "seen_again")
+    return (
+        {k: v for k, v in m.items() if k not in hidden} | s | dict(conflicts=conflicts(m, s))
+    )
+
+
 @bp.get("/state")
 def state():
     with lock:
@@ -313,13 +502,13 @@ def state():
             **info,
             labels=labels,
             confirmation_required=True,
+            queue=queue_view(m) if m and not request.args.get("id") else [],
+            seen_again=m.get("seen_again", {}) if m and not request.args.get("id") else {},
             guided=True,
             kits=list(session["crops"]),
             profiles=read(STORE / "profiles.json", []),
             history=history,
-            match=({k: v for k, v in m.items() if k != "events"} | score(m))
-            if m
-            else None,
+            match=public(m) if m else None,
         )
 
 
@@ -515,7 +704,7 @@ def action():
                         cfg["phase"] = m.get("phase", "playing")
                         cfg["key"] = key
                         cfg["media_root"] = STORE / "media" / key
-                        cfg["remaining"] = tuple(score(m)["remaining"])
+                        cfg.update(table(m, score(m)))
                     global active_config
                     active_config = cfg
                     stop.clear()
@@ -579,14 +768,7 @@ def action():
                 m["players"][i] = profile
             elif op == "review":
                 index = int(d["index"])
-                if (
-                    not 0 <= index < len(events)
-                    or events[index].get("pending")
-                    or "turn" in events[index]
-                    or events[index].get("pass")
-                ):
-                    raise ValueError("Select a completed shot")
-                original = events[index]
+                original = completed(events, index)
                 if original.get("reviewed"):
                     raise ValueError("Shot already reviewed")
                 decision = d.get("decision")
@@ -609,6 +791,59 @@ def action():
                         at=datetime.now().isoformat(timespec="seconds"),
                     )
                 )
+            elif op == "confirm":
+                p = oldest(m, d["id"])
+                if p.get("pending"):
+                    raise ValueError("This shot has no result yet. Correct or reject it.")
+                call = forecast(m)[1][0]
+                if call["error"]:
+                    raise ValueError(call["error"])
+                e = dict(p, reviewed=True)
+                guess = guessed_foul(p, call["row"])
+                if guess and type(d.get("foul")) is not bool:
+                    raise ValueError("Choose foul or no foul")
+                if guess and not d["foul"]:
+                    e.update(kind="Legal", first=None, rails=None)
+                elif p["kind"] == "Auto":
+                    # Store the decision, so later edits cannot judge the evidence again.
+                    e["kind"] = call["row"]["foul"] or "Legal"
+                m["proposals"].pop(0)
+                note(m, "Confirmed", p, len(s["shots"]) + 1)
+                append(m, e)
+                return jsonify(ok=True)
+            elif op == "reject":
+                p = next((p for p in m.get("proposals", []) if p["capture_id"] == d["id"]), None)
+                if p is None:
+                    raise ValueError("This call was already decided")
+                m["proposals"].remove(p)
+                note(m, "Rejected", p, None)
+            elif op == "dismiss":
+                m.get("seen_again", {}).pop(str(int(d["ball"])), None)
+            elif op in ("edit", "remove"):
+                index = int(d["index"])
+                original = completed(events, index)
+                number = next(
+                    (r["number"] for r in s["shots"] if r["event_index"] == index), None
+                )
+                if op == "remove":
+                    events.pop(index)
+                    note(m, "Removed", original, number)
+                else:
+                    left = score(dict(m, events=events[:index]))["remaining"]
+                    facts = shot_facts(m, d, left)
+                    e = dict(
+                        original, source="Manual review", reviewed=True, estimated=False,
+                        scratch=False, mismatch=False,
+                    )
+                    e.update(facts)
+                    e["pocket_entries"] = {
+                        k: v
+                        for k, v in original.get("pocket_entries", {}).items()
+                        if k in [f"{n}_ball" for n in facts["pots"]]
+                    }
+                    events[index] = e
+                    note(m, "Edited", original, number)
+                rephase(m)
             elif op == "undo":
                 if not events:
                     raise ValueError("No events")
@@ -633,27 +868,39 @@ def action():
                     raise ValueError("Wait for lift or start now")
                 if m.get("phase") == "break":
                     set_phase(m, "playing")
-                kind = d["kind"]
-                if kind not in FOULS + ["Legal", "Safety", "Push-out", "Auto"]:
-                    raise ValueError("Invalid decision")
-                pots = [int(n) for n in d.get("pots", [])]
-                if not set(pots) <= set(s["remaining"]):
-                    raise ValueError("Ball already pocketed")
                 e = dict(
-                    kind=kind,
-                    pots=pots,
+                    shot_facts(m, d, s["remaining"]),
                     time=session.get("seconds")
                     if session.get("status") != "Manual scoring"
                     else None,
                     recorded_at=datetime.now().isoformat(timespec="seconds"),
-                    first=d.get("first"),
-                    rails=d.get("rails"),
                 )
-                if e["first"] is not None and e["first"] not in s["remaining"]:
-                    raise ValueError("Invalid contact")
-                if e["rails"] is not None and e["rails"] not in range(11):
-                    raise ValueError("Invalid rail count")
-                if d.get("resolve"):
+                calls = m.get("proposals", [])
+                push = False
+                if d.get("resolve") and any(p["capture_id"] == d["resolve"] for p in calls):
+                    p = oldest(m, d["resolve"])
+                    push = not p.get("pending") and m.get("push_pending", False)
+                    e.update(
+                        {
+                            k: p[k]
+                            for k in (
+                                "time", "aim", "seconds", "duration", "confidence", "clip",
+                                "clip_times", "paths", "recorded_at",
+                            )
+                            if k in p
+                        },
+                        source="Manual review",
+                        reviewed=True,
+                        pocket_entries={
+                            k: v
+                            for k, v in p.get("pocket_entries", {}).items()
+                            if k in [f"{n}_ball" for n in e["pots"]]
+                        },
+                    )
+                    calls.pop(0)
+                    note(m, "Corrected", p, len(s["shots"]) + 1)
+                elif d.get("resolve"):
+                    # Matches saved by an older desk kept the unfinished shot in the ledger.
                     if (
                         not events
                         or not events[-1].get("pending")
@@ -669,7 +916,9 @@ def action():
                     m["edits"].append(
                         dict(action="Reviewed", event=json.dumps(original))
                     )
-                m["push_pending"] = False
+                elif any(not p.get("pending") for p in calls):
+                    raise ValueError("Decide the waiting camera calls first")
+                m["push_pending"] = push
                 append(m, e)
                 return jsonify(ok=True)
             else:

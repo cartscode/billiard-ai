@@ -219,7 +219,7 @@ async function openGuide(){
    if(name==='cast'){visual.open=true;$('tool').append(graphics,visual);designPreview()}
    if(name==='history'){$('tool').append(historyPage);reports(deskState)}
    if(name==='settings')$('tool').append(settingsBox,tuning,graphics)
-   update(deskState);window.scrollTo(0,0)
+   update(deskState);renderCalls(deskState,!!$('history').value);window.scrollTo(0,0)
  }
  function reports(state){
    historyPage.innerHTML=state.history.map(h=>'<div class="report"><strong>'+esc(h.label)+'</strong><div class="row"><button data-report="'+esc(h.key)+'">View report</button><a href="/desk/excel/'+esc(h.key)+'">Excel</a></div></div>').join('')||'<p>No matches yet.</p>'
@@ -294,6 +294,7 @@ async function openGuide(){
  function shotTools(r,archive){
   let ui=r.photo?'<img class="portrait" src="/desk/photo/'+encodeURIComponent(r.photo)+'" alt="Player">':''
   if(r.clip&&r.clip_times?.length)ui+='<button data-replay="'+r.number+'">Shot replay</button><a target="_blank" rel="noopener" href="'+clipURL(match,r,0)+'">Screenshot</a>'
+  if(!archive&&!r.capture_id&&r.event_index!=null)ui+='<button data-edit="'+r.event_index+'">Edit</button>'
   if(!archive&&!r.reviewed&&!r.capture_id&&r.event_index!=null){
    if(r.review)ui+='<button data-review="'+r.event_index+'">Accept call</button>'
    if(r.result==='Miss'&&r.shot!=='Break')ui+='<button data-safety="'+r.event_index+'">Mark safety</button>'
@@ -302,23 +303,24 @@ async function openGuide(){
  }
  $('log').addEventListener('click',e=>{
    const d=e.target.dataset
-   if(d.replay){
-    const r=match.shots[Number(d.replay)-1]
+   if(d.replay)replay(match.shots[Number(d.replay)-1])
+   if(d.edit!=null)editShot(Number(d.edit))
+   if(d.review!=null||d.safety!=null)act('review',{index:Number(d.review??d.safety),decision:d.safety!=null?'Safety':'Accept'})
+ })
+ function replay(r,title){
     frames=r.clip_times;currentClip=clipURL(match,r,'')
-    $('seek').max=frames.length-1;$('clipTitle').textContent='Shot '+r.number+' · '+r.player
+    $('seek').max=frames.length-1;$('clipTitle').textContent=(title||'Shot '+r.number)+' · '+r.player
     $('paths').innerHTML=Object.entries(r.paths||{}).map(([ball,path])=>{
       const line=path.map(([,x,y])=>[x*768,y*432].join(',')).join(' ')
       return '<polyline fill="none" stroke="'+(ball==='cue_ball'?'white':'#56e2c2')+'" stroke-width="3" points="'+esc(line)+'"><title>'+esc(ball)+'</title></polyline>'
     }).join('')
     $('paths').hidden=!$('paths').children.length
     $('replayDialog').showModal();seek(0);play()
-   }
-   if(d.review!=null||d.safety!=null)act('review',{index:Number(d.review??d.safety),decision:d.safety!=null?'Safety':'Accept'})
- })
+ }
  function render(m,archive){
    const flags=m.shots.filter(r=>r.review)
    remaining.hidden=page!=='live'
-   remaining.innerHTML='<div class="row spread"><div class="row"><small>On table</small><div class="balls">'+m.remaining.map(n=>'<span style="--ball:'+colors[n]+'">'+n+'</span>').join('')+'</div></div><button id="pendingCalls" '+(flags.length?'':'disabled')+'>'+flags.length+' awaiting review</button></div>'
+   remaining.innerHTML='<div class="row spread"><div class="row"><small>On table</small><div class="balls">'+m.remaining.map(n=>'<span style="--ball:'+colors[n]+'">'+n+'</span>').join('')+'</div></div><button id="pendingCalls" '+(flags.length?'':'disabled')+'>'+flags.length+' flagged shots</button></div>'
    $('pendingCalls').onclick=()=>{
     const r=flags.at(-1),el=$('log').querySelector('[data-shot="'+r.number+'"]')
     if(el){el.open=true;el.scrollIntoView({block:'center'})}
@@ -358,7 +360,7 @@ async function openGuide(){
    if(page==='setup'&&step===4&&s.running)$('warning').textContent='Scanning jerseys…'
    else if($('warning').textContent==='Scanning jerseys…')$('warning').textContent=''
  }
- deskGuide={payload,start:beginMatch,shotTools,render,update}
+ deskGuide={payload,start:beginMatch,shotTools,render,update,replay,page:()=>page}
  prev=''
  if(deskState.match){match=deskState.match;render(match,!!$('history').value)}
  show(deskState.match||deskState.running?'live':'setup')

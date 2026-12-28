@@ -199,6 +199,10 @@ def test_assignment_control_and_camera_review(client, monkeypatch):
     start = dict(pending=True, capture_id="one", time=2, source="Camera")
     desk.camera_event(m, start)
     assert desk.score(desk.load())["breaking"]
+
+    def confirm(name):
+        assert action("confirm", key=key, id=name).status_code == 200
+
     finish = dict(
         capture_id="one",
         source="Camera",
@@ -210,16 +214,20 @@ def test_assignment_control_and_camera_review(client, monkeypatch):
     )
     desk.camera_event(m, finish.copy())
     desk.camera_event(m, finish.copy())
+    assert desk.score(desk.load())["shots"] == []
+    confirm("one")
     s = desk.score(desk.load())
     assert len(s["shots"]) == 1 and s["shots"][0]["player"] == "A"
     assert action("auto_assign", key=key, enabled=True).status_code == 200
     m = desk.load()
     desk.camera_event(m, dict(start, capture_id="two", time=5))
     desk.camera_event(m, dict(finish, capture_id="two", first=2, pots=[2], time=5))
+    confirm("two")
+    m = desk.load()
     assert desk.score(m)["shots"][-1]["player"] == "B"
     desk.camera_event(m, dict(start, capture_id="three", time=9))
     s = desk.score(desk.load())
-    assert s["shots"][-1]["result"] == "Unconfirmed" and s["current"] == 1
+    assert len(s["shots"]) == 2 and s["current"] == 1
     assert (
         action("shot", key=key, resolve="three", kind="Scratch", pots=[9]).status_code
         == 200
@@ -416,8 +424,9 @@ def test_pocket_entry_is_preserved_until_shot_end(client):
     desk.camera_event(
         m, dict(capture_id="entry", entry="3_ball", pocket="top_middle", time=10.25)
     )
-    s = desk.score(desk.load())
-    assert s["shots"][0]["balls"] == "3" and s["shots"][0]["result"] == "Unconfirmed"
+    assert desk.score(desk.load())["shots"] == []
+    call = client.get("/desk/state").json["queue"][0]
+    assert call["pending"] and call["entries"] == {"3_ball": ["top_middle", 10.25]}
     desk.camera_event(
         m,
         dict(
@@ -430,6 +439,8 @@ def test_pocket_entry_is_preserved_until_shot_end(client):
             pocket_entries={"3_ball": ["top_middle", 10.25]},
         ),
     )
+    assert desk.score(desk.load())["shots"] == []
+    client.post("/desk/action", json=dict(op="confirm", key=m["key"], id="entry"))
     s = desk.score(desk.load())
     assert len(s["shots"]) == 1 and s["shots"][0]["result"] == "Pot"
     assert "10.25s" in s["shots"][0]["pocket_details"]

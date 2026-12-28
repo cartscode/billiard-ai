@@ -13,6 +13,7 @@ from scripts.arena_live import Camera, Clip, usable
 from scripts.detector import Detector
 from scripts.fit_jerseys import KITS, MODEL, Jerseys, features
 from scripts.player_tracks import PlayerTracks, overlap, suggest
+from scripts.pot_watch import PotWatch
 from scripts.rack_watch import RackWatch
 from scripts.shot_tracker import ShotTracker
 from scripts.view_check import ViewGate
@@ -189,7 +190,7 @@ def run(config, stop, publish, record, scan=False):
     switching = (
         diagnostic
         or tuning["angles"] == "switched"
-        or ("receiver" in config and tuning["angles"] == "auto")
+        or (tuning["angles"] == "auto" and (not live or "receiver" in config))
     )
 
     def new_tracker():
@@ -221,6 +222,7 @@ def run(config, stop, publish, record, scan=False):
     clip = None
     gate = ViewGate()
     rack_watch = RackWatch()
+    pot_watch = PotWatch()
     labels = config.get("labels", {})
     phase = config.get("phase", "playing")
     config["phase"] = phase
@@ -372,7 +374,7 @@ def run(config, stop, publish, record, scan=False):
                     2,
                 )
             if not scan and ready:
-                r = model.predict(frame)
+                r = model.predict(frame, conf=tuning["confidence"])
                 dets = [
                     dict(bbox=b, conf=c, **{"class": model.names[int(k)]})
                     for b, c, k in zip(
@@ -418,6 +420,10 @@ def run(config, stop, publish, record, scan=False):
                         tracker = new_tracker()
                         history.clear()
                         trace = []
+                if phase == "playing":
+                    seconds = t + config["start"]
+                    for n in pot_watch.update(dets, config.get("watched"), tracker, seconds):
+                        record(dict(seen_again=n, time=round(seconds, 2)))
                 dets = active_detections(tracker, dets, config.get("remaining"))
                 events = tracker.update(dets, t) if phase == "playing" else []
                 if tracker.shot:
@@ -483,12 +489,12 @@ def run(config, stop, publish, record, scan=False):
                                 source="Camera",
                             )
                         )
-                    if event["type"] == "pocket_entry":
+                    if event["type"] in ("pocket_entry", "pocket_exit"):
                         record(
                             dict(
                                 capture_id=capture_id,
                                 entry=event["ball"],
-                                pocket=event["pocket"],
+                                pocket=event.get("pocket"),  # None: it rolled back out
                                 time=round(event["t"] + config["start"], 2),
                             )
                         )

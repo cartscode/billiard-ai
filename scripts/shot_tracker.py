@@ -17,6 +17,9 @@ CFG = dict(
     settle_s=1.0,       # everything at rest this long ends the shot
     gone_s=0.7, gone_frames=5,   # both needed before a ball counts as gone
     pocket_radius=0.035,
+    drop_depth=0.65, drop_samples=8,  # mean squared depth in the mouth that counts as down
+    sure_depth=0.35,                  # one look this deep is enough
+    exit_samples=3,                   # looks outside the mouth that cancel an entry
     rack_min_balls=7, rack_spread=0.12,
 )
 
@@ -52,6 +55,7 @@ class ShotTracker:
         self.pocket_samples, self.pockets = [], []
         self.mouths = {}
         self.inside = set()
+        self.depths, self.outside = {}, {}   # recent pocket depth, looks outside after an entry
         self.tracks, self.shots = {}, []
         self.rack_no, self.rack = 0, self._new_rack(active=False)
         self.stats = {p: dict(shots=0, pot_shots=0, pot_pct=0.0, balls_potted=0, fouls=0,
@@ -75,6 +79,7 @@ class ShotTracker:
         """detections: [{'class', 'bbox': (x1,y1,x2,y2) normalized 0-1, 'conf'}]"""
         events = []
         self._ingest(detections, t)
+        events += [self._event("pocket_exit", t, ball=name) for name in self.exits]
 
         if self.shot is None and self._is_rack():
             if not self.rack["active"] or self.rack["shots"]:
@@ -137,6 +142,7 @@ class ShotTracker:
     def _ingest(self, detections, t):
         best = {}
         yellow = []
+        self.exits = []
         for d in detections:
             if d["conf"] < self.cfg["conf"]:
                 continue
@@ -161,10 +167,17 @@ class ShotTracker:
             positions = [pos for pos, _, label in yellow if label == name]
             if name in best:
                 positions.append(best[name][0])
-            if positions and not self._inside_pocket(positions[0]) and not (
-                self.shot and name in self.shot["entries"]
-            ):
+            if positions and not self._inside_pocket(positions[0]):
+                self.outside[name] = self.outside.get(name, 0) + 1
+            elif positions:
+                self.outside[name] = 0
+            entered = self.shot and name in self.shot["entries"]
+            if self.outside.get(name, 0) >= (self.cfg["exit_samples"] if entered else 1):
                 self.inside.discard(name)
+                self.outside.pop(name)
+                if entered:   # it rolled back out, so it was never potted
+                    del self.shot["entries"][name]
+                    self.exits.append(name)
             else:
                 best.pop(name, None)
                 yellow = [item for item in yellow if item[2] != name]
@@ -220,23 +233,41 @@ class ShotTracker:
         col = "left" if p[0] < min(xs) + third else "right" if p[0] > max(xs) - third else "middle"
         return f"{row}_{col}"
 
-    def _inside_pocket(self, pos):
-        """Use the pocket opening, not the wider disappearance search radius."""
-        radius = self.cfg["pocket_radius"]
+    def _pocket_depth(self, pos):
+        """(squared ellipse distance, pocket name): 0 is the pocket centre, 1 the edge of the mouth."""
+        radius, found = self.cfg["pocket_radius"], (math.inf, None)
         for center in self.pockets:
             label = self._pocket_name(center)
             rx, ry = self.mouths.get(label, (radius * .45, radius * .45))
             dx, dy = pos[0] - center[0], pos[1] - center[1]
-            if (dx / min(rx, radius))**2 + (dy / min(ry, radius))**2 <= 1:
-                return label
-        return None
+            depth = (dx / min(rx, radius))**2 + (dy / min(ry, radius))**2
+            found = min(found, (depth, label), key=lambda f: f[0])
+        return found
+
+    def _inside_pocket(self, pos):
+        """Use the pocket opening, not the wider disappearance search radius."""
+        depth, label = self._pocket_depth(pos)
+        return label if depth <= 1 else None
+
+    def _dropped(self, name, pos):
+        """Pocket name once a ball is clearly down.
+
+        A ball hanging on the lip has its centre at the edge of the mouth, and box jitter
+        moves it in and out. Average a few looks, and ask for more depth than the edge.
+        A ball that drops out of sight is handled by _near_pocket when the shot ends.
+        """
+        depth, label = self._pocket_depth(pos)
+        recent = self.depths.setdefault(name, deque(maxlen=self.cfg["drop_samples"]))
+        recent.append(depth)
+        settled = len(recent) == recent.maxlen and sum(recent) / len(recent) <= self.cfg["drop_depth"]
+        return label if settled or depth <= self.cfg["sure_depth"] else None
 
     def _capture_entries(self, t):
         events = []
         for name, tr in list(self.tracks.items()):
             if tr.missed or name not in OBJECT_BALLS + [CUE]:
                 continue
-            pocket = self._inside_pocket(tr.pos)
+            pocket = self._dropped(name, tr.pos)
             if not pocket or name in self.shot["entries"]:
                 continue
             self.shot["entries"][name] = (pocket, t)
@@ -278,6 +309,7 @@ class ShotTracker:
                          start=round(t, 2), is_break=is_break, time_before_s=since,
                          before=self.rest, paths={}, first_moved=None, entries={})
         self.fast, self.still_since = 0, None
+        self.depths.clear()
         return events + [self._event("shot_start", t, player=self.player, shot=self.shot["id"])]
 
     def _telemetry(self):

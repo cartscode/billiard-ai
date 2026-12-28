@@ -1,0 +1,114 @@
+// Waiting camera calls. Nothing here is public until the operator confirms or corrects it.
+let deskQueue=[],draft=null,calling=false,shownAt=0,form={mode:'add'}
+const ballButtons=(chosen,list)=>list.map(n=>'<button data-ball="'+n+'" aria-label="Ball '+n+' potted" aria-pressed="'+chosen.has(n)+'" class="'+(chosen.has(n)?'chosen':'')+'" style="--ball:'+colors[n]+'">'+n+'</button>').join('')
+const clockText=t=>t==null?'':Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
+const rowKind=row=>row.foul||(['Safety','Push-out'].includes(row.result)?row.result:'Legal')
+const callPots=q=>q.row?String(q.row.balls||'').split(', ').filter(Boolean).map(Number):Object.keys(q.entries).filter(k=>k[0]>0).map(k=>Number(k[0]))
+function newDraft(q){
+ const player=q.row?match.players.findIndex(p=>p.id===q.row.id):-1
+ return {id:q.id,sig:JSON.stringify([q.row,q.entries]),pots:new Set(callPots(q)),player:player<0?match.current:player,touched:false}
+}
+function renderCalls(s,archive){
+ const box=$('calls');deskQueue=archive||!s.match?[]:s.queue||[]
+ const q=deskQueue[0],live=!deskGuide||deskGuide.page()==='live'
+ if(!q)draft=null
+ else if(draft?.id!==q.id){draft=newDraft(q);shownAt=Date.now()}
+ else if(!draft.touched&&draft.sig!==JSON.stringify([q.row,q.entries]))draft=newDraft(q)
+ const alarms=archive||!s.match?[]:Object.entries(s.seen_again||{}),clashes=archive?[]:s.match?.conflicts||[]
+ box.hidden=!live||!(q||alarms.length||clashes.length)
+ const sig=JSON.stringify([deskQueue,alarms,clashes,draft&&[[...draft.pots],draft.player,draft.touched],calling])
+ if(box.dataset.sig===sig)return
+ box.dataset.sig=sig
+ let ui=alarms.map(([n,t])=>{
+  const r=s.match.shots.filter(r=>r.rack===s.match.rack&&String(r.balls||'').split(', ').includes(n)).at(-1)
+  return '<p class="warn callNote" role="alert"><b>The '+n+'-ball was called potted, but the camera still sees it on the table</b> ('+clockText(t)+'). '+(r?'<button data-edit="'+r.event_index+'">Edit shot '+r.number+'</button> ':'It is in a waiting call. ')+'<button data-dismiss="'+n+'">It is down</button></p>'
+ }).join('')
+ ui+=clashes.map(n=>'<p class="warn callNote"><b>Shot '+n+' claims a ball that an earlier shot already took.</b> <button data-edit="'+s.match.shots[n-1].event_index+'">Edit shot '+n+'</button></p>').join('')
+ if(q){
+  const r=q.row,busy=calling?' disabled':'',open=q.pending
+  ui+='<div class="row spread"><h2>Camera call'+(deskQueue.length>1?' · 1 of '+deskQueue.length:'')+'</h2><small>'+(open?(q.live?'Shot in progress':'Shot was interrupted'):'Not public yet')+' · '+clockText(q.time)+'</small></div>'
+  ui+='<p class="callResult"><b>'+esc(r?r.player+' · '+r.result+(r.balls?' · '+r.balls:''):Object.keys(q.entries).length?'Seen entering a pocket: '+Object.keys(q.entries).map(k=>k.replace('_ball','').replace('cue','cue ball')).join(', '):'No result yet')+'</b>'+(r?'<br>Score becomes '+esc(r.score_after)+' · Next '+esc(r.next_player):'')+'</p>'
+  if(q.error)ui+='<p class="warn">'+esc(q.error)+'</p>'
+  if(q.seen_again.length)ui+='<p class="warn">Still visible on the table: '+q.seen_again.join(', ')+'. Check before confirming.</p>'
+  if(q.foul_guess)ui+='<p class="warn">Possible foul: '+esc(q.foul_guess)+'. The camera cannot be sure. You decide.</p>'
+  else if(r?.review)ui+='<p class="warn">Check: '+esc(r.review)+'</p>'
+  ui+='<div class="row top"><span>Potted</span><div class="balls" id="callBalls">'+ballButtons(draft.pots,s.match.remaining)+'</div></div>'
+  ui+='<div class="row top"><span>Shooter</span>'+s.match.players.map((p,i)=>'<button data-shooter="'+i+'" aria-pressed="'+(draft.player===i)+'" class="'+(draft.player===i?'chosen':'')+'">'+esc(p.name)+'</button>').join('')+'</div><div class="row top" id="callActions">'
+  if(draft.touched||open)ui+='<button class="primary grow" data-call="save"'+busy+'>'+(draft.touched?'Save correction <kbd>Enter</kbd>':draft.pots.size?'Save this pot':'Save as a miss')+'</button>'
+  else if(q.foul_guess)ui+='<button class="primary grow" data-call="foul"'+busy+'>Foul <kbd>F</kbd></button><button class="primary grow" data-call="clean"'+busy+'>No foul <kbd>N</kbd></button>'
+  else if(!q.error)ui+='<button class="primary grow" data-call="confirm"'+busy+'>Confirm <kbd>Enter</kbd></button>'
+  ui+='<button data-call="correct"'+busy+'>Correct <kbd>E</kbd></button><button data-call="reject"'+busy+'>Reject <kbd>X</kbd></button>'
+  if(r?.clip&&r.clip_times?.length&&deskGuide)ui+='<button data-call="replay">Replay <kbd>R</kbd></button>'
+  ui+='</div>'
+  if(deskQueue.length>1)ui+='<p class="top"><small>Then: '+deskQueue.slice(1,5).map(x=>esc(x.row?x.row.player+' '+x.row.result+(x.row.balls?' '+x.row.balls:''):'Unfinished shot')).join(' / ')+(deskQueue.length>5?' / …':'')+'</small></p>'
+ }
+ box.innerHTML=ui
+}
+async function decide(what){
+ const q=deskQueue[0]
+ if(!q||!draft||calling)return
+ if(what==='replay')return deskGuide?.replay(q.row,'Camera call')
+ if(what==='correct')return openForm({mode:'correct',id:q.id,title:'Correct the camera call'},q.row||{balls:[...draft.pots].join(', ')},draft.player)
+ calling=true;renderCalls(deskState,false)
+ try{
+  if(what==='save'){
+   const r=q.row,wasFoul=r&&!q.foul_guess?rowKind(r):'Legal'
+   await act('shot',{resolve:q.id,kind:wasFoul,pots:[...draft.pots],player:draft.player})
+  }else if(what==='reject')await act('reject',{id:q.id})
+  else if(what==='confirm'&&!q.foul_guess&&!q.pending&&!draft.touched)await act('confirm',{id:q.id})
+  else if(q.foul_guess&&(what==='foul'||what==='clean'))await act('confirm',{id:q.id,foul:what==='foul'})
+ }finally{calling=false;if(deskState)renderCalls(deskState,!!$('history').value)}
+}
+function toggleCallBall(n){
+ if(!draft||!match.remaining.includes(n))return
+ draft.pots.has(n)?draft.pots.delete(n):draft.pots.add(n)
+ draft.touched=true;renderCalls(deskState,false)
+}
+// One form adds a missed shot, corrects a waiting call, or edits any earlier shot.
+function openForm(next,row,player){
+ form=next;selected.clear()
+ const balls=next.mode==='edit'?[1,2,3,4,5,6,7,8,9]:match.remaining
+ String(row.balls||'').split(', ').filter(Boolean).forEach(n=>selected.add(Number(n)))
+ $('pots').innerHTML=balls.map(n=>'<button aria-label="Pocket '+n+'" class="'+(selected.has(n)?'chosen':'')+'" style="--ball:'+colors[n]+'" onclick="toggle(this,'+n+')">'+n+'</button>').join('')
+ $('first').innerHTML=opt('','Unknown')+balls.map(n=>opt(n,n)).join('')
+ $('first').value=balls.includes(Number(row.first))?row.first:'';$('rails').value=typeof row.rails==='number'?row.rails:''
+ $('kind').value=row.result?rowKind(row):'Legal';$('shooter').value=player>=0?player:''
+ formUI();$('entry').hidden=false;$('entry').scrollIntoView({block:'center'});$('kind').focus()
+}
+function closeForm(){
+ form={mode:'add'};selected.clear();$('kind').selectedIndex=0;$('rails').value='';$('shooter').value='';formUI();prev=''
+}
+function formUI(){
+ const add=form.mode==='add'
+ $('entryTitle').textContent=add?'Record a shot':form.title
+ $('entryNote').textContent=add?'Use for missed events. To fix an earlier shot, open it in the shot log and choose Edit.':form.mode==='edit'?'Later scores are worked out again after you save.':'Saving makes this result public.'
+ $('addShot').textContent=add?'Add shot':'Save correction';$('cancelForm').hidden=add;$('removeShot').hidden=form.mode!=='edit'
+}
+async function recordShot(){
+ const facts={kind:match.push_pending&&form.mode==='add'?'Push-out':$('kind').value,pots:[...selected],first:Number($('first').value)||null,rails:$('rails').value===''?null:Number($('rails').value),player:$('shooter').value===''?null:Number($('shooter').value)}
+ const ok=form.mode==='edit'?await act('edit',{...facts,index:form.index}):await act('shot',{...facts,resolve:form.mode==='correct'?form.id:null})
+ if(ok){closeForm();refresh()}
+}
+function editShot(index){
+ const r=match.shots.find(r=>r.event_index===index)
+ if(r)openForm({mode:'edit',index,title:'Edit shot '+r.number},r,match.players.findIndex(p=>p.id===r.id))
+}
+async function removeShot(){if(form.mode==='edit'&&await act('remove',{index:form.index})){closeForm();refresh()}}
+$('calls').addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return
+ const d=b.dataset
+ if(d.call)decide(d.call)
+ else if(d.ball)toggleCallBall(Number(d.ball))
+ else if(d.shooter){draft.player=Number(d.shooter);draft.touched=true;renderCalls(deskState,false)}
+ else if(d.dismiss)act('dismiss',{ball:Number(d.dismiss)})
+ else if(d.edit)editShot(Number(d.edit))
+})
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.altKey||e.metaKey||e.repeat||$('calls').hidden||!deskQueue.length||document.querySelector('dialog[open]'))return
+ if(e.target.closest('input,select,textarea,[contenteditable]')||e.key==='Enter'&&e.target.closest('button,a,summary'))return
+ if(Date.now()-shownAt<500)return // the call on screen just changed, so this key was meant for the last one
+ const q=deskQueue[0],k=e.key.toLowerCase()
+ const what={enter:draft.touched||q.pending?'save':'confirm',e:'correct',x:'reject',r:'replay',f:draft.touched?'':'foul',n:draft.touched?'':'clean'}[k]
+ if(/^[1-9]$/.test(k)){e.preventDefault();toggleCallBall(Number(k))}
+ else if(what&&(what!=='replay'||q.row?.clip)&&!(k==='enter'&&q.pending&&!draft.touched)){e.preventDefault();decide(what)}
+})

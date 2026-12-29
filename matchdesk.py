@@ -13,12 +13,17 @@ from urllib.parse import parse_qs, urlsplit
 
 from flask import Blueprint, Response, abort, jsonify, request, send_file
 
-from desk_config import NUMBERS, CHOICES, DEFAULTS, settings
+from desk_config import CHOICES, DEFAULTS, NUMBERS, settings
 from referee import FOULS, score
+from sba_policy import PROFILE, adjudicate
 
 bp = Blueprint("desk", __name__, url_prefix="/desk")
 ROOT = Path(__file__).resolve().parent
-STORE = ROOT / ".local" / "matches"
+STORE = (
+    ROOT
+    / ".local"
+    / ("sba12-preview" if os.getenv("SBA_PREVIEW") == "1" else "matches")
+)
 lock = threading.RLock()
 session = {"status": "Ready", "running": False, "crops": {}}
 stop = threading.Event()
@@ -75,6 +80,8 @@ def append(m, e):
     state = score(m)
     if state["winner"] is not None:
         raise ValueError("Match complete")
+    if e.get("source") == "Camera":
+        e["camera"] = True
     if e.get("source") == "Camera" and not m.get("auto_assign", True):
         e["source"] = "Turn order"
     if e.get("source") == "Camera":
@@ -85,19 +92,29 @@ def append(m, e):
         ]
         if len(found) == 1:
             opening = not m["events"] and m.get("auto_break", False)
-            if opening or (
-                len(m["players"]) == 2
-                and not state["breaking"]
-                and not state["hand"]
-                and not state["choice"]
-                and (not m["events"] or "turn" not in m["events"][-1])
-                and e["kind"] != "Push-out"
+            if (
+                m.get("profile") == PROFILE
+                or opening
+                or (
+                    len(m["players"]) == 2
+                    and not state["breaking"]
+                    and not state["hand"]
+                    and not state["choice"]
+                    and (not m["events"] or "turn" not in m["events"][-1])
+                    and e["kind"] != "Push-out"
+                )
             ):
                 e["player"] = found[0]
             e["mismatch"] = found[0] != state["current"]
             e["source"] = ("Jersey " if "player" in e else "Turn order · ") + e["kit"]
         else:
             e["source"] = "Turn order"
+    if (
+        m.get("profile") == PROFILE
+        and e.get("camera")
+        and any(r.get("blocked") for r in state["shots"])
+    ):
+        e["queued"] = True
     m["events"].append(e)
     updated = score(m)
     if len(updated["racks"]) > len(state["racks"]):
@@ -139,6 +156,8 @@ def on_rack(key, event, t, colors):
         if not m.get("locked_at") and not m["events"] and m.get("auto_assign", True):
             identify(m, colors)
         if event == "lifted":
+            if m.get("profile") == PROFILE and m.get("phase") == "playing":
+                return
             m.setdefault("started_at", t)
             m.setdefault("rack_times", []).append(t)
         set_phase(m, "playing" if event == "lifted" else "preparing")
@@ -171,7 +190,12 @@ def camera_event(m, e):
             ]
             persist(m)
             return
-        events.pop()
+        original = events.pop()
+        if m.get("profile") == PROFILE:
+            e["pocket_entries"] = {
+                **original.get("pocket_entries", {}),
+                **e.get("pocket_entries", {}),
+            }
     if m.pop("push_pending", False):
         e["kind"] = "Push-out"
     append(m, e)
@@ -266,8 +290,52 @@ def receive():
     if frame is None:
         abort(400)
     now = time.monotonic()
-    feed.last = (now, now, frame)
+    feed.last = (feed.last[0] + 1 if feed.last else 1, now, frame)
     return "", 204
+
+
+@bp.post("/recording")
+def recording():
+    """Stream to a separate staging file until the first frame is readable."""
+    import shutil
+
+    import cv2
+    from werkzeug.utils import secure_filename
+
+    filename = secure_filename(request.args.get("name", ""))
+    suffix = Path(filename).suffix.lower()
+    if request.headers.get("X-Desk") != "recording" or suffix not in (
+        ".mp4",
+        ".mov",
+        ".avi",
+        ".mkv",
+    ):
+        return jsonify(error="Choose a video recording"), 400
+    folder = ROOT / "videos"
+    folder.mkdir(exist_ok=True)
+    if (
+        not request.content_length
+        or request.content_length > shutil.disk_usage(folder).free - 1024**3
+    ):
+        return jsonify(error="Insufficient disk space or missing video size"), 413
+    name = Path(filename).stem[:70] + "-" + uuid.uuid4().hex[:12] + suffix
+    tmp = folder / (name + ".part")
+    try:
+        with tmp.open("xb") as out:
+            shutil.copyfileobj(request.stream, out, 1024**2)
+        with tmp.open("rb") as stream:
+            if stream.read(12).lstrip().startswith((b"#", b"<")):
+                return jsonify(error="Expected video data"), 400
+        cap = cv2.VideoCapture(str(tmp), cv2.CAP_FFMPEG)
+        try:
+            if not cap.read()[0]:
+                return jsonify(error="Cannot decode this recording"), 400
+        finally:
+            cap.release()
+        tmp.rename(folder / name)
+        return jsonify(name=name)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 @bp.get("/config")
@@ -484,6 +552,10 @@ def action():
                     key = uuid.uuid4().hex
                     m = dict(
                         key=key,
+                        lowest_first=d.get("lowest_first") is True,
+                        profile=PROFILE
+                        if d.get("profile") == PROFILE and len(d["players"]) == 2
+                        else "legacy",
                         date=datetime.now().strftime("%Y-%m-%d %H:%M"),
                         auto_assign=bool(d.get("auto_assign", True)),
                         settings=cfg["settings"],
@@ -514,6 +586,10 @@ def action():
                     if key:
                         cfg["phase"] = m.get("phase", "playing")
                         cfg["key"] = key
+                        cfg["strict"] = m.get("profile") == PROFILE
+                        cfg["lowest_first"] = cfg["strict"] and m.get(
+                            "lowest_first", False
+                        )
                         cfg["media_root"] = STORE / "media" / key
                         cfg["remaining"] = tuple(score(m)["remaining"])
                     global active_config
@@ -591,7 +667,27 @@ def action():
                     raise ValueError("Shot already reviewed")
                 decision = d.get("decision")
                 row = next(r for r in s["shots"] if r["event_index"] == index)
-                if decision == "Safety":
+                if m.get("profile") == PROFILE and row.get("actionable"):
+                    player = d.get("player")
+                    if type(player) != int or player not in range(len(m["players"])):
+                        raise ValueError("Confirm shooter")
+                    if d.get("capture_id") != original.get("capture_id"):
+                        raise ValueError("Shot changed")
+                    if decision == "Safety" and row["shot"] == "Break":
+                        raise ValueError("Review the break separately")
+                    if not set(d.get("pots", [])) <= set(s["remaining"]):
+                        raise ValueError("Ball already removed")
+                    events[index] = adjudicate(
+                        original, decision, player, d.get("pots")
+                    )
+                    updated = score(m)
+                    if len(updated["racks"]) > len(s["racks"]):
+                        set_phase(
+                            m, "final" if updated["winner"] is not None else "break"
+                        )
+                elif m.get("profile") == PROFILE:
+                    raise ValueError("Resolve the earliest pending decision first")
+                elif decision == "Safety":
                     if row["result"] != "Miss" or row["shot"] == "Break":
                         raise ValueError(
                             "Only a non-break miss can be marked as safety"
@@ -627,6 +723,10 @@ def action():
             elif op == "pass" and s["choice"]:
                 events.append({"pass": True})
             elif op == "turn" and d["player"] in range(len(m["players"])):
+                if m.get("profile") == PROFILE and any(
+                    r.get("blocked") for r in s["shots"]
+                ):
+                    raise ValueError("Review pending shots before changing turn")
                 events.append({"turn": d["player"]})
             elif op == "shot":
                 if m.get("phase") in ("waiting", "preparing"):
@@ -634,7 +734,18 @@ def action():
                 if m.get("phase") == "break":
                     set_phase(m, "playing")
                 kind = d["kind"]
-                if kind not in FOULS + ["Legal", "Safety", "Push-out", "Auto"]:
+                strict = m.get("profile") == PROFILE
+                if (
+                    strict
+                    and any(r.get("blocked") for r in s["shots"])
+                    and not d.get("resolve")
+                ):
+                    raise ValueError("Review pending shots first")
+                if kind not in FOULS + ["Legal", "Safety", "Push-out", "Auto"] + (
+                    ["Miss", "No attempt", "Scratch and respot 9", "Foul and respot 9"]
+                    if strict
+                    else []
+                ):
                     raise ValueError("Invalid decision")
                 pots = [int(n) for n in d.get("pots", [])]
                 if not set(pots) <= set(s["remaining"]):
@@ -653,6 +764,13 @@ def action():
                     raise ValueError("Invalid contact")
                 if e["rails"] is not None and e["rails"] not in range(11):
                     raise ValueError("Invalid rail count")
+                if strict:
+                    if kind == "Auto":
+                        kind = "Legal" if pots else "No attempt"
+                    if kind in FOULS and kind != "Scratch" and 9 not in pots:
+                        e["reviewed"] = True
+                    else:
+                        e = adjudicate(e, kind, s["current"], pots)
                 if d.get("resolve"):
                     if (
                         not events
@@ -742,7 +860,7 @@ def excel(key):
     sheet(
         "Shot Log",
         s["shots"],
-        "rack player id time shot lowest first rails balls result review source seconds aim number foul respot team jersey identifier score_after next_player ball_in_hand score_before duration confidence reviewed recorded_at pocket_details".split(),
+        "rack player id time shot lowest first rails balls result review source seconds aim number foul respot team jersey identifier score_after next_player ball_in_hand score_before duration confidence reviewed recorded_at pocket_details events".split(),
     )
     sheet(
         "Fouls",

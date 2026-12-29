@@ -161,6 +161,9 @@ class ShotTracker:
             positions = [pos for pos, _, label in yellow if label == name]
             if name in best:
                 positions.append(best[name][0])
+            if getattr(self,"strict",False) and self.shot and name in self.shot["entries"] and positions and not self._inside_pocket(positions[0]):
+                self.shot["entries"].pop(name)
+                self.shot.setdefault("rebound",[]).append(name)
             if positions and not self._inside_pocket(positions[0]) and not (
                 self.shot and name in self.shot["entries"]
             ):
@@ -239,6 +242,8 @@ class ShotTracker:
             pocket = self._inside_pocket(tr.pos)
             if not pocket or name in self.shot["entries"]:
                 continue
+            if getattr(self,"strict",False) and any(t-ts<=.4 and not self._inside_pocket(xy) for ts,xy in tr.hist):
+                self.shot.setdefault("crossed",[]).append(name)
             self.shot["entries"][name] = (pocket, t)
             self.inside.add(name)
             del self.tracks[name]
@@ -308,7 +313,7 @@ class ShotTracker:
         entries = dict(shot["entries"])
         for name, tr in list(self.tracks.items()):
             if tr.missed:
-                entries.setdefault(name, (self._near_pocket(tr), tr.seen))
+                entries.setdefault(name, (None if getattr(self,"strict",False) else self._near_pocket(tr), tr.seen))
                 del self.tracks[name]
         for name, (pocket, seen) in entries.items():
             if not pocket:

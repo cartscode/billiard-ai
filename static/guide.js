@@ -183,12 +183,12 @@ async function openGuide(){
     case 5:target.append(rosterBlock);break
     case 6:
       $('reviewList').innerHTML=playerSummary(playerRows());$('confirmed').checked=locked===JSON.stringify(playerRows());target.append(confirmation);break
-    case 7:target.append(rules);openingUI();break
+    case 7:if(!$('lowestFirst'))rules.insertAdjacentHTML("beforeend",'<label class="tick top"><input id="lowestFirst" type="checkbox">Use local lowest-ball-first and continue-on-pot procedure for automatic verified pots</label><p>Leave unchecked for referee review of contact. Unclear impacts, fouls and no-pot outcomes always require review.</p>');target.append(rules);openingUI();break
     case 8:visual.open=true;target.append(graphics,visual);designPreview();break
     case 9:
       final.innerHTML='<div class="readout"><b>'+esc($('mode').value)+' · '+esc($('format').value)+'</b><p>'+esc([controls.venue.value,controls.tableName.value].filter(Boolean).join(' · '))+'</p><p>'+ (manual()?'Operator scoring':esc(values().model)+' · '+values().fps+' FPS target · '+esc(values().device))+'</p><p>'+(manual()?'No camera required':checked===sourceId()?'Angle check completed':'Angle check skipped or source changed')+' · '+(points&&calSource===sourceId()?'Six pockets calibrated':'Automatic pocket calibration')+'</p><p>'+esc($('opening').value)+' · '+(isArmed()?'Triangle start':'Immediate start')+'</p></div>'+playerSummary(playerRows())
       target.append(final);break
-    case 10:arm.innerHTML='<div class="readout"><b>'+esc(playerRows().map(p=>p.name).join('  /  '))+'</b><p>'+(isArmed()?'Show the entire triangle and hold the overhead view until it is removed.':'Scoring starts immediately.')+'</p><p>Current match history will be preserved.</p></div>';target.append(arm);break
+    case 10:arm.innerHTML='<div class="readout"><b>'+esc(playerRows().map(p=>p.name).join('  /  '))+'</b><p>'+(isArmed()?'Show the entire triangle and hold the overhead view until it is removed.':'Scoring starts immediately.')+'</p><p>Singles · SBA 1.2 · Review uncertain calls in shot order. Existing history stays available.</p></div>';target.append(arm);break
    }
  }
  function changeStep(i){
@@ -251,7 +251,7 @@ async function openGuide(){
    if(page!=='setup'||step!==10||locked!==JSON.stringify(data.players))return error('Complete setup and confirm the roster first.')
    $('forward').disabled=true
    try{
-    if(await act('start',{...data,confirmed:true})){
+    if(await act('start',{...data,confirmed:true,profile:"SBA-1.2",lowest_first:!!$("lowestFirst")?.checked})){
       step=unlocked=0;locked=null;scanKey='';show('live')
     }
    }finally{$('forward').disabled=false}
@@ -298,7 +298,9 @@ async function openGuide(){
  function shotTools(r,archive){
   let ui=r.photo?'<img class="portrait" src="/desk/photo/'+encodeURIComponent(r.photo)+'" alt="Player">':''
   if(r.clip&&r.clip_times?.length)ui+='<button data-replay="'+r.number+'">Shot replay</button><a target="_blank" rel="noopener" href="'+clipURL(match,r,0)+'">Screenshot</a>'
-  if(!archive&&!r.reviewed&&!r.capture_id&&r.event_index!=null){
+  if(!archive&&r.actionable){
+     ui+='<button class="primary" data-call="'+r.event_index+'">Review shot</button>'
+   }else if(!archive&&match.profile!=='SBA-1.2'&&!r.reviewed&&!r.capture_id&&r.event_index!=null){
    if(r.review)ui+='<button data-review="'+r.event_index+'">Accept call</button>'
    if(r.result==='Miss'&&r.shot!=='Break')ui+='<button data-safety="'+r.event_index+'">Mark safety</button>'
   }
@@ -306,6 +308,20 @@ async function openGuide(){
  }
  $('log').addEventListener('click',e=>{
    const d=e.target.dataset
+   if(d.call!=null){
+     const r=match.shots.find(x=>x.event_index===Number(d.call))
+     if(!r?.actionable)return
+     const box=document.createElement('dialog')
+     document.body.append(box)
+     box.innerHTML='<form method="dialog"><h2>Referee decision · #'+r.number+'</h2><p>'+esc(r.review)+'</p><p>'+esc(r.pocket_details||'No direct pocket entry recorded')+'</p><label>Verified shooter<select name="player" required><option value="">Select shooter</option>'+match.players.map((p,i)=>'<option value="'+i+'">'+esc(p.name)+'</option>').join('')+'</select></label><p>Confirm object balls pocketed on this shot</p><div class="row">'+match.remaining.map(n=>'<label class="tick"><input type="checkbox" name="pot" value="'+n+'" '+(r.proposed.includes(n)?'checked':'')+'>'+n+'</label>').join('')+'</div><label>Outcome<select name="decision" required><option value="">Select decision</option>'+['Legal','Miss','No attempt',...(r.shot==='Break'?[]:['Safety']),'Scratch','Other foul','Scratch and respot 9','Foul and respot 9'].map(k=>'<option>'+k+'</option>').join('')+'</select></label><p>Legal confirms a clean pot and no scratch. Choose a respot only on referee instructions. Cancel to leave unresolved.</p><div class="row"><button value="cancel" formnovalidate>Cancel</button><button value="save" class="primary">Save ruling</button></div></form>'
+     box.onclose=()=>{
+       const f=new FormData(box.querySelector('form'))
+       if(box.returnValue==='save')act('review',{index:r.event_index,capture_id:r.review_id,decision:f.get('decision'),player:Number(f.get('player')),pots:f.getAll('pot').map(Number)})
+       box.remove()
+     }
+     box.showModal()
+     return
+   }
    if(d.replay){
     const r=match.shots[Number(d.replay)-1]
     frames=r.clip_times;currentClip=clipURL(match,r,'')
@@ -324,7 +340,7 @@ async function openGuide(){
    remaining.hidden=page!=='live'
    remaining.innerHTML='<div class="row spread"><div class="row"><small>On table</small><div class="balls">'+m.remaining.map(n=>'<span style="--ball:'+colors[n]+'">'+n+'</span>').join('')+'</div></div><button id="pendingCalls" '+(flags.length?'':'disabled')+'>'+flags.length+' awaiting review</button></div>'
    $('pendingCalls').onclick=()=>{
-    const r=flags.at(-1),el=$('log').querySelector('[data-shot="'+r.number+'"]')
+    const r=flags.find(x=>x.actionable)||flags[0],el=$('log').querySelector('[data-shot="'+r.number+'"]')
     if(el){el.open=true;el.scrollIntoView({block:'center'})}
    }
    $('corrections').innerHTML=m.edits.length?table(m.edits.map(a=>{let old={};try{old=JSON.parse(a.event)}catch{}return {...a,original:old.kind||'Turn',balls:old.pots?.join(', ')}}),Object.entries({at:'Time',number:'Shot',action:'Action',original:'Previous decision',balls:'Pots'})):'<p>No corrections yet.</p>'
@@ -349,7 +365,7 @@ async function openGuide(){
    $('usePockets').disabled=!candidate
    $('calMessage').textContent=points&&calSource===sourceId()?'Using saved pocket locations.':candidate?'Six stable pockets detected.':'Automatic calibration. For a fixed map, run the check on a clear overhead view.'
    $('diagram').innerHTML='<svg viewBox="0 0 400 225"><rect x="8" y="8" width="384" height="209" rx="12" fill="#11473f" stroke="#537574" stroke-width="6"/>'+(candidate||points||[]).map(([x,y])=>'<circle cx="'+(x*400)+'" cy="'+(y*400)+'" r="8" fill="#061619" stroke="#63ffdb" stroke-width="2"/>').join('')+'</svg>'
-   $('monitor').textContent=[s.status,v?.device||'Local inference',v?v.fps+' / '+v.target+' FPS':'FPS pending',v?.view||'',s.running?(v?.ready?'Ball tracking enabled':'Ball tracking paused'):'Feed inactive',v?'Pockets '+(v.pockets||0)+'/6':'',v?'Numbered balls '+(v.balls||0):''].filter(Boolean).join('    /    ')
+   $('monitor').textContent=[s.status,v?.device||'Local inference',v?[v.model,'Source '+v.capture_fps,'Inference '+v.inference_fps,'Tracking '+v.tracking_fps,'Target '+v.target+' FPS',v.fallback?'Side feed unavailable':v.skew_ms!=null?'Skew '+v.skew_ms+' ms':''].filter(Boolean).join(' · '):'FPS pending',v?.view||'',s.running?(v?.ready?'Ball tracking enabled':'Ball tracking paused'):'Feed inactive',v?'Pockets '+(v.pockets||0)+'/6':'',v?'Numbered balls '+(v.balls||0):''].filter(Boolean).join('    /    ')
    if(page==='history'&&lastHistory!==JSON.stringify(s.history)){lastHistory=JSON.stringify(s.history);reports(s)}
    if(page==='setup'&&$('tool').contains(note)&&!s.running){show('setup');return}
    if(page==='setup'){

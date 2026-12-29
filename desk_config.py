@@ -18,7 +18,7 @@ NUMBERS = {
     "rotation": (9, 3, 60, 1, "Commercial rotation (s)"),
 }
 CHOICES = {
-    "fps": (10, [5, 10, 15, 20, 30, 60], "Target detection FPS"),
+    "fps": (60, [5, 10, 15, 20, 30, 60], "Target detection FPS"),
     "device": ("auto", ["auto", "cpu", "cuda"], "Compute device"),
     "size": ("dual", ["dual", "640", "960", "1280"], "Inference size"),
     "angles": ("auto", ["auto", "switched", "fixed"], "Camera angle handling"),

@@ -282,7 +282,7 @@ def test_operator_lock_and_table_inventory(client, monkeypatch):
 def test_guided_desk_config(client):
     config = client.get("/desk/config").json
     assert config["choices"]["fps"][1] == [5, 10, 15, 20, 30, 60]
-    assert config["defaults"]["fps"] == 10
+    assert config["defaults"]["fps"] == 60
 
     def start(**kw):
         return client.post(

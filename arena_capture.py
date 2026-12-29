@@ -9,6 +9,7 @@ import numpy as np
 from ultralytics import YOLO
 
 from desk_config import DEFAULTS
+from sba_policy import direct_contact
 from scripts.arena_live import Camera, Clip, usable
 from scripts.detector import Detector
 from scripts.fit_jerseys import KITS, MODEL, Jerseys, features
@@ -209,6 +210,7 @@ def run(config, stop, publish, record, scan=False):
                 )
             },
         )
+        tracker.strict = config.get("strict", False)
         if config.get("calibration"):
             tracker.pockets = [tuple(point) for point in config["calibration"]]
             tracker.pocket_samples = [p for p in tracker.pockets for _ in range(30)]
@@ -279,11 +281,28 @@ def run(config, stop, publish, record, scan=False):
         aim = None
         shooter = None
         duration = None
+        timing = deque(maxlen=90)
+        inferred = tracked = 0
+        fallback = False
+        lost = set()
+        degraded = False
         while not stop.is_set():
             if live:
                 now = time.monotonic()
                 pair = [f.last for f in feeds]
-                if any(f.failed for f in feeds):
+                if (
+                    len(pair) == 2
+                    and pair[0]
+                    and (
+                        feeds[1].failed
+                        or (
+                            (fallback or now - last > 0.5)
+                            and not usable(pair, prev, now, 0.15)
+                        )
+                    )
+                ):
+                    pair = pair[:1]
+                if any(f.failed for f in feeds[: len(pair)]):
                     raise ValueError("Camera unavailable")
                 if (
                     not all(pair)
@@ -299,11 +318,23 @@ def run(config, stop, publish, record, scan=False):
                     stop.wait(0.02)
                     continue
                 last = now
-                prev = [p[0] for p in pair]
+                prev[: len(pair)] = [p[0] for p in pair]
                 t = now - start
             else:
                 t = i / fps
-                pair = [f.sample(t) for f in feeds]
+                pair = [feeds[0].sample(t)]
+                if len(feeds) == 2 and not fallback:
+                    try:
+                        pair.append(feeds[1].sample(t))
+                    except (EOFError, OSError):
+                        pass
+            if fallback != (len(pair) < len(feeds)):
+                history.clear()
+                tracks = PlayerTracks()
+                persons = []
+                aim = None
+            fallback = len(pair) < len(feeds)
+            degraded |= fallback
             frame = pair[0][2]
             angle = pair[-1][2]
             i += 1
@@ -373,6 +404,7 @@ def run(config, stop, publish, record, scan=False):
                 )
             if not scan and ready:
                 r = model.predict(frame)
+                inferred += 1
                 dets = [
                     dict(bbox=b, conf=c, **{"class": model.names[int(k)]})
                     for b, c, k in zip(
@@ -420,6 +452,7 @@ def run(config, stop, publish, record, scan=False):
                         trace = []
                 dets = active_detections(tracker, dets, config.get("remaining"))
                 events = tracker.update(dets, t) if phase == "playing" else []
+                tracked += int(phase == "playing")
                 if tracker.shot:
                     trace.append((t, tracker._telemetry()))
                 if tracker.shot:
@@ -429,7 +462,9 @@ def run(config, stop, publish, record, scan=False):
                 if (
                     (tracker.shot or events)
                     and clip
-                    and (not clip_times or t - clip_times[-1] >= 0.115)
+                    and (
+                        not clip_times or t + config["start"] - clip_times[-1] >= 0.115
+                    )
                     and len(clip_times) < 180
                 ):
                     file = config["media_root"] / clip / f"{len(clip_times)}.jpg"
@@ -437,15 +472,23 @@ def run(config, stop, publish, record, scan=False):
                         file.write_bytes(
                             cv2.imencode(
                                 ".jpg",
-                                cv2.resize(frame, (768, 432)),
+                                cv2.resize(frame, (768, 432))
+                                if len(pair) == 1
+                                else np.hstack(
+                                    [cv2.resize(f[2], (768, 432)) for f in pair]
+                                ),
                                 [cv2.IMWRITE_JPEG_QUALITY, 78],
                             )[1].tobytes()
                         )
-                        clip_times.append(round(t, 3))
+                        clip_times.append(round(t + config["start"], 3))
                     except OSError:
                         clip = None
                 for event in events:
+                    if event["type"] == "ball_lost":
+                        lost.add(event["ball"])
                     if event["type"] == "shot_start":
+                        degraded = fallback
+                        lost.clear()
                         trace = [(t, tracker._telemetry())]
                         votes = [k for ts, k in history if t - ts <= 1.6 and k]
                         shooter = (
@@ -495,6 +538,14 @@ def run(config, stop, publish, record, scan=False):
                     if event["type"] == "shot_end":
                         counts["shots"] += 1
                         s = tracker.shots[-1]
+                        verified_contact = bool(
+                            config.get("lowest_first")
+                            and direct_contact(s, trace, config.get("remaining"))
+                        )
+                        verified_entries = all(
+                            name in s.get("crossed", []) and t - ts >= tuning["gone_s"]
+                            for name, (_, ts) in s["entries"].items()
+                        )
                         record(
                             dict(
                                 duration=round(s["end"] - s["start"], 2),
@@ -514,8 +565,15 @@ def run(config, stop, publish, record, scan=False):
                                     for name, (location, ts) in s["entries"].items()
                                 },
                                 scratch=s["scratch"],
+                                lost=sorted(lost),
+                                rebound=s.get("rebound", []),
+                                cue_safe="cue_ball" in s["after"] and not s["scratch"],
+                                fallback=degraded,
                                 first=s["first_moved"] or None,
-                                estimated=bool(s["first_moved"]),
+                                contact_verified=verified_contact,
+                                verified_entries=verified_entries,
+                                estimated=bool(s["first_moved"])
+                                and not verified_contact,
                                 rails=rail_hits(s, tracker.pockets, trace),
                                 seconds=s["time_before_s"],
                                 aim=duration,
@@ -569,8 +627,21 @@ def run(config, stop, publish, record, scan=False):
             measured = (len(recent_frames) - 1) / max(
                 0.001, recent_frames[-1] - recent_frames[0]
             )
+            timing.append((time.monotonic(), pair[0][0], inferred, tracked))
+            elapsed = max(0.001, timing[-1][0] - timing[0][0])
+            capture, inference, tracking = [
+                round((timing[-1][k] - timing[0][k]) / elapsed, 1) for k in (1, 2, 3)
+            ]
             config["metrics"] = dict(
                 counts,
+                capture_fps=capture if live else round(feeds[0].fps, 2),
+                inference_fps=inference,
+                tracking_fps=tracking,
+                fallback=fallback,
+                model=tuning["model"],
+                skew_ms=round(abs(pair[0][1] - pair[1][1]) * 1000)
+                if len(pair) == 2
+                else None,
                 view=label or "fixed",
                 interrupted=interrupted,
                 frames=i,
@@ -588,6 +659,8 @@ def run(config, stop, publish, record, scan=False):
             )
             if (scan and i >= 35) or (diagnostic and i >= 100):
                 return
+            if live and len(timing) >= 20 and i % 15 == 0:
+                fps = min(tuning["fps"], max(5, round(measured * 1.12)))
             deadline = (now + 1 / fps) if live else (start + i / fps)
             stop.wait(max(0, deadline - time.monotonic()))
     finally:

@@ -24,3 +24,12 @@
 - [ ] Compare every camera call with a person's score sheet. Count wrong, missed and extra calls
 - [ ] House rules signed off by the person responsible
 - [ ] Broadcast page looks right inside OBS
+
+## Venue network (step 4)
+
+- [ ] Encrypted, or on a network spectators cannot join
+- [ ] Firewall allows only the chosen devices
+- [ ] A phone on mobile data cannot open the desk address
+- [ ] A phone that was not let in sees only the request page
+- [ ] The real tablet confirms a call, and the record names its operator
+- [ ] Every operator has their own PIN and signs out after the match

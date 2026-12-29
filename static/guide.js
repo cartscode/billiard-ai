@@ -3,7 +3,7 @@ async function openGuide(){
  if(!deskState||!sourceReady)return setTimeout(()=>openGuide().catch(e=>error(e.message)),100)
  if(!deskState.guided)return
  const schema=await fetch('/desk/config').then(readJSON)
- const pages={setup:'Match setup',live:'Live match',players:'Players',history:'Reports',models:'AI training',camera:'Cameras',cast:'Broadcast',settings:'Settings'}
+ const pages={setup:'Match setup',live:'Live match',players:'Players',history:'Reports',models:'AI training',camera:'Cameras',cast:'Broadcast',settings:'Settings',access:'Access'}
  const steps=[
  ['Video source','Choose the table by its picture. Keep this page open if you use VDO.Ninja.'],
  ['Setup check','About 10 seconds. The desk checks the picture, the light and the speed of this computer.'],
@@ -30,7 +30,7 @@ async function openGuide(){
  document.querySelector('main').insertBefore(root,toolbar)
  root.innerHTML='<nav id="sections">'+Object.entries(pages).map(([key,title])=>'<button data-page="'+key+'">'+title+'</button>').join('')+'</nav>'+
  '<div id="guided"><div id="context"></div><div class="guideGrid"><div id="progress"></div><div class="guideBody"><section id="focus"><small class="on" id="kicker"></small><h1 id="guideTitle"></h1><p id="intro"></p><div id="content"></div><p class="warn" role="alert" id="warning"></p><div id="guideFooter" class="row spread"><button id="previous">← Back</button><button id="forward" class="primary">Continue →</button></div></section><section id="tool"></section></div></div></div>'
- $('workspace').insertAdjacentHTML('afterend','<article id="monitor"></article><details id="audit"><summary>Operator correction history</summary><div id="corrections"></div></details>')
+ $('workspace').insertAdjacentHTML('afterend','<article id="monitor"></article><details id="audit"><summary>Operator correction history</summary><div id="corrections"></div><div class="row top"><button id="showRecord">Show who decided every shot</button></div><div id="decisions"></div></details>')
 
  $('board').parentElement.insertAdjacentHTML('afterend','<article id="remaining" hidden></article>')
  const remaining=$('remaining')
@@ -250,6 +250,7 @@ async function openGuide(){
    if(name==='cast'){visual.open=true;$('tool').append(graphics,visual);designPreview()}
    if(name==='history'){$('tool').append(historyPage);reports(deskState)}
    if(name==='settings')$('tool').append(settingsBox,speed,tuning,graphics)
+   if(name==='access'){const box=make('accessBox');$('tool').append(box);accessPage(box)}
    update(deskState);renderCalls(deskState,!!$('history').value);window.scrollTo(0,0)
  }
  function reports(state){
@@ -260,7 +261,8 @@ async function openGuide(){
    if(!deskState.running){unlocked=step=0;locked=null;scanKey='';$('history').value='';refresh()}
    show('setup')
  }
- $('history').addEventListener('change',()=>show('live'))
+ $('history').addEventListener('change',()=>{$('decisions').replaceChildren();show('live')})
+ $('showRecord').onclick=decisionRecord
  $('sections').onclick=e=>{if(e.target.dataset.page)show(e.target.dataset.page)}
  $('progress').onclick=e=>{let b=e.target.closest('button');if(b&&!b.disabled)changeStep(+b.dataset.step)}
  $('newMatch').onclick=$('prepare').onclick=newSetup
@@ -359,7 +361,7 @@ async function openGuide(){
     const r=flags.at(-1),el=$('log').querySelector('[data-shot="'+r.number+'"]')
     if(el){el.open=true;el.scrollIntoView({block:'center'})}
    }
-   $('corrections').innerHTML=m.edits.length?table(m.edits.map(a=>{let old={};try{old=JSON.parse(a.event)}catch{}return {...a,original:old.kind||'Turn',balls:old.pots?.join(', ')}}),Object.entries({at:'Time',number:'Shot',action:'Action',original:'Previous decision',balls:'Pots'})):'<p>No corrections yet.</p>'
+   $('corrections').innerHTML=m.edits.length?table(m.edits.map(a=>{let old={};try{old=JSON.parse(a.event)}catch{}return {...a,original:old.kind||'Turn',balls:old.pots?.join(', ')}}),Object.entries({at:'Time',by:'By',number:'Shot',action:'Action',original:'Previous decision',balls:'Pots'})):'<p>No corrections yet.</p>'
  }
  function update(s){
    if(!page)return

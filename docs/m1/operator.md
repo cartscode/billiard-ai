@@ -30,6 +30,8 @@ After each decision the desk shows what changed, for example "Score 0–0 → 1�
 | "Already decided as shot N" | The recording was played again. Reject it |
 | Camera stopped or wrong | Press **Change source**, check it, then **Continue the match with this source**. The score stays. Until then, decide the waiting calls and use **Add shot** |
 | "The match changed on another screen" | Check the score, then try again |
+| "Too many wrong PINs" | Wait the minutes shown, or sign in on the desk computer |
+| "A device is waiting" | Open **Access**. Let it in only if it shows the same code |
 | The whole desk fails | The stream is not affected. Keep score on paper, restart the desk, add the missing shots |
 
 The camera cannot reliably judge first contact, rails, intent or who is shooting. Those are always your decision.

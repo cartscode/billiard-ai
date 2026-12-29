@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sharks Arena · Sign in</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#080f15;color:#edf3f5;font:16px/1.5 "Segoe UI",sans-serif}
+main{width:min(420px,100%);background:#101b24;border:1px solid #253540;border-radius:18px;padding:28px}
+.brand{font-weight:900;font-style:italic;letter-spacing:1px}.brand b{color:#56e2c2}h1{font-size:26px;margin:14px 0 4px}p{color:#a9bcc8;margin:0 0 18px}
+label{display:block;font-size:14px;color:#a9bcc8;margin-bottom:16px}input,select,button{font:inherit;width:100%;min-height:48px;margin-top:6px;border-radius:10px;border:1px solid #3b5262;background:#172733;color:inherit;padding:10px 14px}
+button{background:#56e2c2;color:#06251f;border:0;font-weight:650;cursor:pointer}button:disabled{opacity:.5}:focus-visible{outline:2px solid #56e2c2;outline-offset:2px}
+#code{font:700 52px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.15em;color:#56e2c2;text-align:center;margin:10px 0 18px}#error{color:#ffb4a8;min-height:1.5em;margin:14px 0 0}[hidden]{display:none!important}
+</style></head><body><main>
+<div class="brand">SHARKS <b>ARENA</b></div><h1 id="title">Sign in</h1><p id="text" role="status"></p>
+<div id="code" hidden></div>
+<form id="ask" hidden><label>Name of this device<input id="device" maxlength="40" placeholder="Judge tablet" autocomplete="off" required></label><button>Ask for access</button></form>
+<form id="sign" hidden><label>Operator<select id="who"></select></label><label>PIN<input id="pin" type="password" inputmode="numeric" maxlength="12" autocomplete="off" required></label><button>Sign in</button></form>
+<p id="error" role="alert"></p>
+</main><script>
+const $=id=>document.getElementById(id)
+let shown=''
+async function call(path,body){
+ const r=await fetch('/desk/access/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})
+ const d=await r.json().catch(()=>({}))
+ if(!r.ok)throw Error(d.error||'The desk did not answer. Try again.')
+ return d
+}
+function show(title,text,part=''){
+ $('title').textContent=title;$('text').textContent=text
+ for(const id of ['code','ask','sign'])$(id).hidden=id!==part
+}
+async function check(){
+ let s;try{s=await call('status')}catch(e){show('Desk not available',e.message);shown='';return}
+ if(s.ready)return location.replace('/')
+ if(s.device==='view')return location.replace('/desk/broadcast?mode=rotate')
+ const now=JSON.stringify([s.device,s.code,s.operators]);if(now===shown)return;shown=now
+ if(s.device==='new')show('New device','The desk computer has to let this device in.','ask')
+ else if(s.device==='waiting'){$('code').textContent=s.code;show('Waiting for the desk','On the desk computer, open Access and let in the device with this code.','code')}
+ else{
+  $('who').replaceChildren(...s.operators.map(o=>new Option(o.name,o.id)))
+  show('Sign in',s.name,'sign');$('pin').focus()
+ }
+}
+async function send(form,path,body){
+ const button=form.querySelector('button');button.disabled=true;$('error').textContent=''
+ try{await call(path,body);await check()}catch(e){$('error').textContent=e.message}finally{button.disabled=false}
+}
+$('ask').onsubmit=e=>{e.preventDefault();send(e.target,'ask',{name:$('device').value})}
+$('sign').onsubmit=e=>{e.preventDefault();const pin=$('pin').value;$('pin').value='';send(e.target,'sign-in',{operator:$('who').value,pin})}
+check();setInterval(check,3000)
+</script></body></html>

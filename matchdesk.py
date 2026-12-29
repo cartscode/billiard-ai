@@ -13,10 +13,11 @@ from itertools import combinations
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from flask import Blueprint, Response, abort, jsonify, request, send_file
+from flask import Blueprint, Response, abort, g, jsonify, request, send_file
 
 from desk_config import NUMBERS, CHOICES, DEFAULTS, PRESETS, settings
 from referee import FOULS, score
+import access
 import simulation
 
 bp = Blueprint("desk", __name__, url_prefix="/desk")
@@ -31,6 +32,7 @@ setup_check = None  # the last finished check: what was checked, with which sett
 found = {"busy": False, "live": False, "items": []}  # sources to choose from
 pictures = {}  # their pictures, by source id
 session = {"status": "Ready", "running": False, "crops": {}}
+watching = set()  # camera pictures being sent to the venue network
 stop = threading.Event()
 active_config = {}
 labels = {
@@ -60,8 +62,12 @@ def save(path, data):
             time.sleep(wait)
 
 
+def current():
+    return read(STORE / "current.json", "")
+
+
 def load(key=None):
-    key = key or read(STORE / "current.json", "")
+    key = key or current()
     if not key:
         return None
     if len(key) != 32 or not key.isalnum():
@@ -259,6 +265,7 @@ def note(m, action, original, number):
             event=json.dumps(kept),
             number=number,
             at=datetime.now().isoformat(timespec="seconds"),
+            by=access.who(),
         )
     )
 
@@ -596,7 +603,8 @@ def view_id():
 
 @bp.get("/vdo")
 def vdo():
-    return jsonify(view=view_id())
+    # The viewer link works like a password, so it stays on the desk computer.
+    return jsonify(view="" if g.network else view_id())
 
 
 @bp.post("/vdo/frame")
@@ -653,6 +661,7 @@ def decided(m, e, action):
         action=action,
         at=datetime.now().isoformat(timespec="seconds"),
         revision=revision(m) + 1,
+        by=access.who(),
     )
     return e
 
@@ -667,6 +676,7 @@ def public(m):
             event_id=e.get("event_id"),
             status=decision.get("action", "confirmed" if e.get("reviewed") else "recorded"),
             revision=decision.get("revision"),
+            by=decision.get("by"),
             model=e.get("model"),
             origin=e.get("origin"),
         )
@@ -686,6 +696,8 @@ def public(m):
 def public_score():
     """Everything the broadcast page may know. No waiting calls, settings, profiles or sources."""
     with lock:
+        if request.args.get("id") and g.role == "view" and request.args["id"] != current():
+            abort(403)  # viewers follow the current match only
         m = load(request.args.get("id"))
         live = session["running"] and not request.args.get("id")
         shown = None
@@ -741,6 +753,8 @@ def state():
             labels=labels,
             confirmation_required=True,
             simulation=SIMULATION,
+            access=dict(operator=g.operator, here=not g.network, problem=access.problem,
+                        asking=len(access.asking) if not g.network else 0),
             check=setup_check,
             found=found,
             queue=queue_view(m) if m and not request.args.get("id") else [],
@@ -755,23 +769,47 @@ def state():
 
 @bp.get("/program")
 def program():
+    allowed_still, viewer = access.still_allowed(), g.role == "view"
+
+    def ready():
+        """Viewers see the camera of the current match, never the setup."""
+        return session["running"] and not (
+            viewer and (active_config.get("diagnostic") or active_config.get("key") != current())
+        )
+
+    with lock:
+        if viewer and not ready():
+            abort(403)
+        if g.network and len(watching) >= 8:
+            return "Too many screens show the camera", 503
+        place = object()
+        if g.network:
+            watching.add(place)
+
     def stream():
-        last = None
+        last, sent, asked = None, 0, time.monotonic()
         while True:
+            now = time.monotonic()
             with lock:
                 frame = session.get("frame")
-                if not session["running"]:
+                if not ready():
                     return
-            if frame and frame is not last:
-                last = frame
+            if now - asked > 1:
+                asked = now
+                if not allowed_still():
+                    return
+            if frame and (frame is not last or now - sent > 2):  # a repeat shows whether the viewer left
+                last, sent = frame, now
                 yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + frame + b"\r\n"
             time.sleep(0.04)
 
-    return Response(
+    response = Response(
         stream(),
         mimetype="multipart/x-mixed-replace; boundary=frame",
         headers={"Cache-Control": "no-store"},
     )
+    response.call_on_close(lambda: watching.discard(place))
+    return response
 
 
 @bp.get("/image/<name>")
@@ -883,10 +921,41 @@ def register(rows, allow_auto=False):
     return players
 
 
+def affected(m, op, d):
+    """The shot that a decision was about, for the record."""
+    shots = score(m)["shots"]
+    if op in ("confirm", "shot"):
+        row = shots[-1]
+    elif op in ("edit", "review"):
+        row = next((r for r in shots if r["event_index"] == int(d["index"])), None)
+    elif op in ("reject", "remove", "undo") and m["edits"]:
+        change = m["edits"][-1]
+        e = json.loads(change["event"])
+        if "pots" not in e:  # a turn or a pass
+            return {}
+        return dict(shot=change["number"], balls=", ".join(map(str, e["pots"])), result=change["action"])
+    else:
+        return {}
+    return dict(shot=row["number"], balls=row["balls"], result=row["result"], player=row["player"]) if row else {}
+
+
 @bp.post("/action")
 def action():
     d = request.get_json()
+    if not isinstance(d, dict):
+        abort(400)
     op = d.get("op")
+    with lock:
+        answer = act(d, op)
+        if isinstance(answer, tuple) or op in ("look", "scan", "diagnostic"):
+            return answer
+        if m := load():
+            about = affected(m, op, d)
+            access.record(m["key"], op, score="–".join(map(str, score(m)["score"])), revision=revision(m), **about)
+        return answer
+
+
+def act(d, op):
     with lock:
         try:
             if op == "stop":
@@ -907,6 +976,8 @@ def action():
                 threading.Thread(target=look, args=(live,), daemon=True, name="look").start()
                 return jsonify(ok=True)
             if op in ("scan", "start", "resume", "diagnostic"):
+                if g.network and d.get("sources") == ["vdo"]:
+                    raise ValueError("Start a VDO.Ninja source on the desk computer")
                 cfg = sources(d)
                 cfg["chosen"] = list(d.get("sources", []))
                 cfg["names"] = {
@@ -1082,6 +1153,7 @@ def action():
                         event=json.dumps(original),
                         number=row["number"],
                         at=datetime.now().isoformat(timespec="seconds"),
+                        by=access.who(),
                     )
                 )
             elif op == "confirm":
@@ -1219,7 +1291,8 @@ def action():
                         aim=original.get("aim"),
                     )
                     m["edits"].append(
-                        dict(action="Reviewed", event=json.dumps(original))
+                        dict(action="Reviewed", event=json.dumps(original), by=access.who(),
+                             at=datetime.now().isoformat(timespec="seconds"))
                     )
                 elif any(not p.get("pending") for p in calls):
                     raise ValueError("Decide the waiting camera calls first")
@@ -1310,8 +1383,12 @@ def excel(key):
     )
     sheet(
         "Decisions",
-        s["shots"] + m["edits"],
-        "rack player time source result review action event number at".split(),
+        [
+            r | {k: m["events"][r["event_index"]].get("decision", {}).get(k) for k in ("at", "by")}
+            for r in s["shots"]
+        ]
+        + m["edits"],
+        "rack player time source result review action event number at by".split(),
     )
     buf = io.BytesIO()
     book.save(buf)
@@ -1402,6 +1479,8 @@ def upload():
 def photo(key):
     if not re.fullmatch("[0-9a-f]{32}", key):
         abort(404)
+    if g.role == "view" and key not in [p.get("photo") for p in (load() or {}).get("players", [])]:
+        abort(403)  # viewers see the players of the current match only
     path = STORE / "photos" / (key + ".jpg")
     if not path.is_file():
         abort(404)

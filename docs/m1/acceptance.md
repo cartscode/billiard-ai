@@ -101,5 +101,5 @@ Capture-to-call time with a real camera: not measured.
 | Shooter | Turn order. Jersey hint unverified here |
 | Camera cuts and replay | Cuts and repeated recordings tested in simulation. A replay inside a live feed gives a warning, not proof |
 | Two cameras, skew | Not built |
-| Login, venue network | Not built |
+| Login, venue network | Built in [step 4](../step4/README.md). Not tested at a venue |
 | Cue direction, shot difficulty, win probability | Not built, no evidence |

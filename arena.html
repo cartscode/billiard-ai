@@ -40,8 +40,8 @@ dialog{background:#101e29;color:#eef8fa;border:1px solid #31505b;border-radius:1
 #log dt{font-size:11px;text-transform:uppercase;color:var(--mute)}#log dd{margin:0}
 @media(max-width:900px){#workspace:not(.editing)>[data-lane]{display:contents}#workspace{grid-template-columns:minmax(0,1fr)}.editing .panel{order:initial!important}}
 </style></head><body>
-<header><div class="brand"><svg viewBox="0 0 64 45" fill="#56e2c2"><path d="M2 35Q23 30 25 4Q50 9 57 32L42 28L48 34Q30 29 2 35M2 41Q27 31 60 38Q41 37 31 43Z"/></svg><span>SHARKS <b>ARENA</b></span></div><div class="row"><a class="panelLink" id="cast" href="/desk/broadcast?mode=rotate" target="_blank" rel="noopener">▸ Commercial</a><select id="history" aria-label="Match history"><option value="">Current match</option></select><a id="export" hidden>↓ Excel</a><button id="newMatch" onclick="setup.open=true;setup.scrollIntoView({behavior:'smooth'})">+ New match</button></div></header>
-<main><p id="simulated" class="simulated" hidden><b>SIMULATION</b> Not a real match. Records are kept apart from real ones.</p><p id="changed" class="changed" role="status" hidden></p><article id="outdated" role="alert" hidden>
+<header><div class="brand"><svg viewBox="0 0 64 45" fill="#56e2c2"><path d="M2 35Q23 30 25 4Q50 9 57 32L42 28L48 34Q30 29 2 35M2 41Q27 31 60 38Q41 37 31 43Z"/></svg><span>SHARKS <b>ARENA</b></span></div><div class="row"><a class="panelLink" id="cast" href="/desk/broadcast?mode=rotate" target="_blank" rel="noopener">▸ Commercial</a><select id="history" aria-label="Match history"><option value="">Current match</option></select><a id="export" hidden>↓ Excel</a><button id="newMatch" onclick="setup.open=true;setup.scrollIntoView({behavior:'smooth'})">+ New match</button><div id="accessBar" class="row"></div></div></header>
+<main><p id="simulated" class="simulated" hidden><b>SIMULATION</b> Not a real match. Records are kept apart from real ones.</p><p id="recordProblem" class="simulated" role="alert" hidden></p><p id="changed" class="changed" role="status" hidden></p><article id="outdated" role="alert" hidden>
 <h2>This desk is running an older server</h2>
 <p>Stop the old feed before starting another match. Your recorded shots stay in match history.</p>
 <a class="panelLink" href="/">Reload the match desk</a>
@@ -314,6 +314,7 @@ async function readJSON(response){
    throw Error('Desk request failed ('+response.status+' '+path+'). Check the server version and reload.')
  }
  const data=await response.json()
+ if(data.sign_in||response.status===403&&path==='/desk/state')location.replace('/sign-in')
  if(!response.ok)throw Error(data.error||'Desk request failed ('+response.status+')')
  return data
 }
@@ -445,7 +446,7 @@ async function refresh(){
  matchShirts()
  }
  }
- deskState=s;deskGuide?.update(s);match=s.match;let sig=JSON.stringify(match)+id;if(match&&sig!==prev){render(match,!!id);prev=sig}
+ deskState=s;deskGuide?.update(s);accessBar(s);match=s.match;let sig=JSON.stringify(match)+id;if(match&&sig!==prev){render(match,!!id);prev=sig}
  renderCalls(s,!!id)
  }catch(e){$('status').textContent='Connection unavailable'}finally{busy=false}
 }
@@ -533,4 +534,4 @@ pollTraining();setInterval(pollTraining,8000)
 Promise.all(['/api/videos','/desk/vdo'].map(u=>fetch(u).then(readJSON))).then(([v,c])=>{videos=v;stream=c.view;if(stream)$('link').value=originV+'/?view='+stream;if(stream){$('mode').selectedIndex=3;document.querySelectorAll('.kit').forEach(el=>{el.value='';el.placeholder='Jersey color'})}sourceUI();sourceReady=true}).catch(e=>error(e.message));refresh();setInterval(refresh,650)
 </script>
 <link rel="stylesheet" href="/static/guide.css">
-<script src="/static/calls.js"></script><script src="/static/sources.js"></script><script src="/static/guide.js"></script></body></html>
+<script src="/static/calls.js"></script><script src="/static/sources.js"></script><script src="/static/access.js"></script><script src="/static/guide.js"></script></body></html>

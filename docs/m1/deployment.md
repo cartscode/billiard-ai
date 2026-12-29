@@ -11,17 +11,9 @@ Nothing in OBS was changed. When you approve it, on the streaming PC:
 
 If the desk stops, only this browser source is affected. How it looks inside OBS is untested.
 
-## Venue network (design only, not built)
+## Venue network
 
-`127.0.0.1` means "this computer". A second device would need the PC's venue address, such as `192.168.x.x`. The desk refuses such requests today, because it has no login. Before that changes, it needs:
-
-- a production server in place of Flask's built-in one
-- operator login with expiring sessions, and a separate read-only display address
-- the venue address in the allowed-host list, and request tokens
-- a firewall rule for the venue network only, never the internet
-- an audit log with operator names, and tested backup and restore
-
-This is Milestone 5–6 work and needs its own approval.
+Closed by default. See [step 4](../step4/README.md) for how to open it, the security checklist and what still needs the venue computer.
 
 ## Recovery
 

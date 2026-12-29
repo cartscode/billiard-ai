@@ -58,3 +58,5 @@
 .verdict li{display:grid;grid-template-columns:68px 1fr;gap:10px;line-height:1.5}
 .verdict li b{color:var(--mint)}.verdict li.amber b{color:#f6c579}.verdict li.red b{color:#ff9c9c}
 #sourceKind{padding:3px 9px;border:1px solid currentColor;border-radius:7px;font-size:12px;font-weight:700}
+#accessBar:empty{display:none}#accessBar span{color:var(--mute)}.asking{border-left:4px solid var(--mint);padding-left:14px}#accessBox code{color:var(--mint)}
+#sections [hidden]{display:none}

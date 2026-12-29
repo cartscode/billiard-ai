@@ -3,7 +3,7 @@ async function openGuide(){
  if(!deskState||!sourceReady)return setTimeout(()=>openGuide().catch(e=>error(e.message)),100)
  if(!deskState.guided)return
  const schema=await fetch('/desk/config').then(readJSON)
- const pages={setup:'Match setup',live:'Live match',players:'Players',history:'Reports',models:'AI training',camera:'Cameras',cast:'Broadcast',settings:'Settings',access:'Access'}
+ const pages={setup:'Match setup',live:'Live match',details:'Match details',players:'Players',history:'Reports',models:'AI training',camera:'Cameras',cast:'Broadcast',settings:'Settings',access:'Access'}
  const steps=[
  ['Video source','Choose the table by its picture. Keep this page open if you use VDO.Ninja.'],
  ['Setup check','About 10 seconds. The desk checks the picture, the light and the speed of this computer.'],
@@ -32,9 +32,8 @@ async function openGuide(){
  '<div id="guided"><div id="context"></div><div class="guideGrid"><div id="progress"></div><div class="guideBody"><section id="focus"><small class="on" id="kicker"></small><h1 id="guideTitle"></h1><p id="intro"></p><div id="content"></div><p class="warn" role="alert" id="warning"></p><div id="guideFooter" class="row spread"><button id="previous">← Back</button><button id="forward" class="primary">Continue →</button></div></section><section id="tool"></section></div></div></div>'
  $('workspace').insertAdjacentHTML('afterend','<article id="monitor"></article><details id="audit"><summary>Operator correction history</summary><div id="corrections"></div><div class="row top"><button id="showRecord">Show who decided every shot</button></div><div id="decisions"></div></details>')
 
- $('board').parentElement.insertAdjacentHTML('afterend','<article id="remaining" hidden></article>')
+ $('workspace').insertAdjacentHTML('beforebegin','<article id="remaining" hidden></article>')
  const remaining=$('remaining')
- $('workspace').before(remaining)
  $('monitor').hidden=$('audit').hidden=true
  const make=(id,html='')=>{const node=document.createElement('div');node.id=id;node.innerHTML=html;return node}
  const card=make('draftSource','<div class="two"><label>Venue<input id="venue" maxlength="80" placeholder="Venue name"></label><label>Table<input id="tableName" maxlength="40" placeholder="Table number"></label></div>')
@@ -230,15 +229,17 @@ async function openGuide(){
    page=name
    $('warning').textContent=''
    root.querySelectorAll('[data-page]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.page===name)))
-   const live=name==='live',wizard=name==='setup'
-   $('guided').hidden=live;$('workspace').hidden=toolbar.hidden=$('monitor').hidden=$('audit').hidden=!live
-   $('remaining').hidden=!live||!deskState.match
+   const live=name==='live',details=name==='details',wizard=name==='setup'
+   document.body.classList.toggle('oneScreen',live);$('liveDesk').hidden=!live
+   $('guided').hidden=live||details;$('workspace').hidden=toolbar.hidden=$('monitor').hidden=$('audit').hidden=!details
+   $('strip').hidden=!live&&!details;$('remaining').hidden=!details||!deskState.match
+   if(live&&$('history').value){$('history').value='';prev='';refresh()} // a saved match is read on Match details
    $('progress').hidden=!wizard;$('focus').hidden=!wizard;$('tool').hidden=wizard
    $('guided').classList.toggle('standalone',!wizard)
    for(const el of keep)if(el.parentNode!==bank)bank.append(el)
    for(const [el,home] of homes)if(el.parentNode!==home){home.append(el);el.open=false}
    $('tool').replaceChildren()
-   if(!live&&!wizard)$('tool').innerHTML='<small class="on">Sharks Arena</small><h1>'+pages[name]+'</h1>'
+   if(!live&&!details&&!wizard)$('tool').innerHTML='<small class="on">Sharks Arena</small><h1>'+pages[name]+'</h1>'
    if(wizard){
      if(deskState.running&&!scanning&&!diagSource&&deskState.status!=='Checking the source'){
        $('focus').hidden=true;$('progress').hidden=true;$('tool').hidden=false;$('tool').append(note)
@@ -260,12 +261,12 @@ async function openGuide(){
  historyPage.onclick=async e=>{
    if(e.target.dataset.restore)await act('restore',{id:e.target.dataset.restore})
    else if(e.target.dataset.reopen){if(await act('reopen',{id:e.target.dataset.reopen})){$('history').value='';await refresh();show('live')}}
-   else if(e.target.dataset.report){$('history').value=e.target.dataset.report;$('history').onchange();show('live')}}
+   else if(e.target.dataset.report){$('history').value=e.target.dataset.report;$('history').onchange();show('details')}}
  function newSetup(){
    if(!deskState.running){unlocked=step=0;locked=null;scanKey='';$('history').value='';refresh()}
    show('setup')
  }
- $('history').addEventListener('change',()=>{$('decisions').replaceChildren();show('live')})
+ $('history').addEventListener('change',()=>{$('decisions').replaceChildren();show('details')})
  $('showRecord').onclick=decisionRecord
  $('sections').onclick=e=>{if(e.target.dataset.page)show(e.target.dataset.page)}
  $('progress').onclick=e=>{let b=e.target.closest('button');if(b&&!b.disabled)changeStep(+b.dataset.step)}
@@ -359,7 +360,7 @@ async function openGuide(){
  }
  function render(m,archive){
    const flags=m.shots.filter(r=>r.review)
-   remaining.hidden=page!=='live'
+   remaining.hidden=page!=='details'
    remaining.innerHTML='<div class="row spread"><div class="row"><small>On table</small><div class="balls">'+m.remaining.map(n=>'<span style="--ball:'+colors[n]+'">'+n+'</span>').join('')+'</div></div><button id="pendingCalls" '+(flags.length?'':'disabled')+'>'+flags.length+' flagged shots</button></div>'
    $('pendingCalls').onclick=()=>{
     const r=flags.at(-1),el=$('log').querySelector('[data-shot="'+r.number+'"]')
@@ -413,7 +414,7 @@ async function openGuide(){
    if(page==='setup'&&step===4&&s.running)$('warning').textContent='Scanning jerseys…'
    else if($('warning').textContent==='Scanning jerseys…')$('warning').textContent=''
  }
- deskGuide={payload,start:beginMatch,shotTools,render,update,replay,page:()=>page}
+ deskGuide={show,payload,start:beginMatch,shotTools,render,update,replay,page:()=>page}
  prev=''
  if(deskState.match){match=deskState.match;render(match,!!$('history').value)}
  show(deskState.match||deskState.running?'live':'setup')

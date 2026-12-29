@@ -120,7 +120,7 @@ Run `python -m flask --app App run --port 5015` from the project directory. Open
 9. Configure labels, clean output, broadcast accent and rotation. Open /desk/broadcast?mode=auto for live play and automatic breaks or /desk/broadcast?mode=rotate for a continuous commercial.
 10. Check the lineup, camera status, calibration, opening and model settings.
 11. Arm the match before the lift. Use Start now if a lift was missed. With triangle start disabled, start scoring immediately.
-12. Monitor the live table, numbered balls, shot log and review count. Use Arrange layout to move panels, then Done arranging. The layout saves locally.
+12. Score on Live match. Everything is on one screen: the score, the table picture, the camera call or the scoring pad, and the last shots. Match details has the full shot log, statistics and rack history. Use Arrange layout there to move panels, then Done arranging. The layout saves locally.
 
 ### If something goes wrong
 

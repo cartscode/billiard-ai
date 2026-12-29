@@ -39,6 +39,9 @@ def serve(folder, port):
                 e, done = json.loads(line), done + 1
                 if e.get("die"):
                     raise ValueError("Camera unavailable")
+                if "metrics" in e:
+                    config["metrics"] = e["metrics"]
+                    continue
                 record(e)
             stop.wait(0.02)
 

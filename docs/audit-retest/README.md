@@ -36,6 +36,25 @@ Who breaks first can still come from the shirt, if the opening shot is set to Au
 | Backups (G31) | Every decision is also written to `backups/<store>/<date>/`. A damaged match can be restored on the Reports page. The damaged file is kept | Restored a match with its score. `python -B qa/kill_check.py`: 20 forced kills, 86 confirmed shots, 0 lost |
 | Gemini (G23) | `dashboard.cmd` sets it to 0 | Test reads the launcher |
 
+## Milestone 2: one-screen live desk (G30)
+
+`node qa/screens.mjs` drives the real pages in Microsoft Edge with Playwright. The camera is scripted.
+
+| Finish line | Result |
+|---|---|
+| No scrolling at 1920 × 1080 | Met in 11 situations. Also at 1920 × 940, 1366 × 768 and 1180 × 820 |
+| Every live control at least 44 px | Met at the same sizes |
+| Confirm a normal shot in 1 tap | 1 tap |
+| Correct a shot in 4 taps or fewer | 2 or 3 for one mistake, 4 for a wrong ball and a wrong player |
+| Playwright covers the three QA cycles | 31 of 31, by clicking. Resuming the feed after a restart is sent to the desk directly |
+
+- The right side shows either the oldest camera call or the pad for a shot by hand, never both.
+- A call that arrives while a shot is being entered waits. Taps in the first half second after the panel changes are ignored, so a double tap cannot decide the next call.
+- A shot entered by hand is stored as the operator's decision. It is no longer flagged for checking.
+- A ball, player and foul type that are all wrong need 6 taps. Rejecting the call and entering the shot is not shorter.
+- Upright tablets and phones scroll down, with the camera call first.
+- Not tried on a real tablet, with a real camera picture, or by an operator during a match.
+
 ## Still open
 
 - A moving ball that gets hidden just before a pocket is still suggested as a pot.

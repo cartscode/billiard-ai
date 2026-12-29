@@ -1,0 +1,301 @@
+"""The web server of the shot logger: one page and a small JSON API under /api/v1.
+
+Only this computer can reach it. Changes also need the header X-Shotlog, which other websites cannot send.
+"""
+
+import base64
+import json
+import threading
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import urlparse
+
+from flask import Flask, Response, abort, jsonify, request, send_from_directory
+from werkzeug.exceptions import HTTPException
+
+from desk_config import settings as check_settings
+from shotlog.book import FOULS, POCKETS, Book
+from shotlog.live import Live
+from shotlog.shirts import Shirts
+
+HERE = Path(__file__).resolve().parent
+VIDEOS = (".mp4", ".mkv", ".mov", ".avi")
+LOCAL = ("127.0.0.1", "localhost")
+
+
+def registered(source):
+    """Players from the main application: its profiles.json, or its address on this computer. Read only."""
+    if not source:
+        return []
+    if str(source).startswith("http"):
+        if urlparse(str(source)).hostname not in LOCAL:
+            raise ValueError("The main application must run on this computer")
+        with urllib.request.urlopen(str(source).rstrip("/") + "/desk/state", timeout=3) as r:
+            rows = json.load(r)["profiles"]
+    else:
+        path = Path(source)
+        rows = json.loads(path.read_text(encoding="utf8")) if path.exists() else []
+    return [dict(id=p["id"], name=p["name"], nickname=p.get("nickname", ""), shirt=p.get("kit", "")) for p in rows]
+
+
+def since(started):
+    """Seconds since the match was set up: the clock of its live shots, also after a restart."""
+    return round(max(0, (datetime.now() - datetime.fromisoformat(started)).total_seconds()), 1)
+
+
+def create(data, videos, profiles=None, practice=False):
+    app = Flask(__name__, static_folder=None)
+    app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
+    book = app.book = Book(data / "shotlog.db")
+    live = app.live = Live(book, data)
+    shirts_file, saving = data / "shirts.json", threading.Lock()
+
+    def keep_shirts():
+        rows = json.dumps(dict(match=live.match, shirts=live.shooter.shirts.dump()))
+        part = shirts_file.with_suffix(".tmp")
+        with saving:
+            part.write_text(rows, encoding="utf8")
+            part.replace(shirts_file)
+
+    live.keep = keep_shirts
+    if last := book.matches()[:1]:
+        kept = None
+        try:
+            saved = json.loads(shirts_file.read_text(encoding="utf8"))
+            kept = Shirts.load(saved["shirts"]) if saved["match"] == last[0]["id"] else None
+        except (OSError, ValueError, KeyError):
+            pass  # the shirts can be taught again
+        live.open(last[0]["id"], kept)
+
+    @app.before_request
+    def guard():
+        host = urlparse("//" + request.host).hostname
+        origin = request.headers.get("Origin")
+        if host not in LOCAL or (origin and urlparse(origin).netloc != request.host) \
+                or request.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+            abort(403)
+        if request.method not in ("GET", "HEAD") and not request.headers.get("X-Shotlog"):
+            abort(403)
+
+    @app.after_request
+    def headers(r):
+        r.headers.update({"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
+                          "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'"})
+        r.headers.setdefault("Cache-Control", "no-store")
+        return r
+
+    @app.errorhandler(ValueError)
+    def refused(exc):
+        return jsonify(error=str(exc)), 400
+
+    @app.errorhandler(HTTPException)
+    def failed(exc):
+        return jsonify(error=exc.name), exc.code
+
+    def body():
+        d = request.get_json(silent=True)
+        if not isinstance(d, dict):
+            raise ValueError("Send a JSON object")
+        return d
+
+    def after_change(match):
+        with live.lock:
+            if match == live.match and live.config:
+                live.refresh()
+        return jsonify(book.view(match))
+
+    # ------------------------------------------------------------ page
+
+    @app.get("/")
+    def page():
+        return send_from_directory(HERE / "static", "index.html")
+
+    @app.get("/static/<path:name>")
+    def static(name):
+        return send_from_directory(HERE / "static", name)
+
+    # ------------------------------------------------------------ match and shots
+
+    @app.get("/api/v1/state")
+    def state():
+        s = live.state()
+        revision = book.revision(live.match) if live.match else None
+        fresh = live.match and request.args.get("have") != f"{live.match}.{revision}"  # a long log is sent only when it changed
+        return jsonify(**s, match=book.view(live.match) if fresh else None, match_id=live.match, revision=revision, practice=practice,
+                       fouls=FOULS, pockets=POCKETS)
+
+    @app.get("/api/v1/players")
+    def players():
+        try:
+            return jsonify(players=registered(profiles), problem="")
+        except Exception:
+            return jsonify(players=[], problem="The registered players could not be read. Type the names instead.")
+
+    @app.get("/api/v1/matches")
+    def matches():
+        return jsonify(book.matches())
+
+    @app.post("/api/v1/matches")
+    def start_match():
+        if live.running:
+            raise ValueError("Stop the source before starting another match")
+        key = book.start(body())
+        live.config = {}
+        live.open(key)
+        return jsonify(book.view(key))
+
+    @app.get("/api/v1/matches/<key>")
+    def match(key):
+        return jsonify(book.view(key))
+
+    @app.post("/api/v1/matches/<key>/open")
+    def open_match(key):
+        if live.running:
+            raise ValueError("Stop the source before opening another match")
+        live.config = {}
+        live.open(key)
+        return jsonify(book.view(key))
+
+    @app.get("/api/v1/matches/<key>/shots")
+    def shots(key):
+        book.setup(key)
+        revision = book.revision(key)
+        if request.args.get("after") == revision:
+            return jsonify(revision=revision, changed=False)
+        view = book.view(key)
+        return jsonify(revision=view["revision"], changed=True, shots=view["shots"])
+
+    @app.post("/api/v1/matches/<key>/shots")
+    def add_shot(key):
+        book.add_manual(key, body())
+        return after_change(key)
+
+    @app.get("/api/v1/matches/<key>/shots.csv")
+    def table(key):
+        return Response("\ufeff" + book.csv(key), mimetype="text/csv",
+                        headers={"Content-Disposition": f"attachment; filename=shots-{key[:8]}.csv"})
+
+    @app.get("/api/v1/matches/<key>/changes")
+    def changes(key):
+        return jsonify(book.changes(key))
+
+    @app.post("/api/v1/matches/<key>/undo")
+    def undo(key):
+        book.undo(key)
+        return after_change(key)
+
+    @app.get("/api/v1/shots/<int:shot>")
+    def one_shot(shot):
+        """Everything the camera measured, with the path of every ball that moved."""
+        facts = book.facts(shot)
+        return jsonify(id=shot, paths=facts.pop("paths", {}), facts=facts)
+
+    @app.patch("/api/v1/shots/<int:shot>")
+    def edit(shot):
+        return after_change(book.edit(shot, body()))
+
+    @app.get("/api/v1/shots/<int:shot>/replay/<int:n>.jpg")
+    def replay(shot, n):
+        facts = book.facts(shot)
+        if not facts.get("clip") or n >= len(facts.get("clip_times") or []):
+            abort(404)
+        return send_from_directory(data.resolve() / "replays" / facts["clip"], f"{n}.jpg")
+
+    # ------------------------------------------------------------ source, shirts, rack
+
+    @app.get("/api/v1/sources")
+    def sources():
+        """Recordings and the practice table. With ?cameras=1 every camera is opened for a moment."""
+        found = [dict(id="practice", name="Practice table", live=False)] if practice else []
+        if videos.is_dir():
+            found += [dict(id=p.name, name=p.name, live=False) for p in sorted(videos.iterdir()) if p.suffix.lower() in VIDEOS]
+        if request.args.get("cameras") == "1":
+            if live.running:
+                raise ValueError("Stop the source before looking for cameras")
+            from scripts import source_list
+
+            for one in source_list.cameras():
+                picture = one["jpeg"] and "data:image/jpeg;base64," + base64.b64encode(one["jpeg"]).decode()
+                found.append(dict(id=one["id"], name=f"Camera {one['id']}", live=True, picture=picture, problem=one["problem"]))
+        return jsonify(found)
+
+    @app.post("/api/v1/capture")
+    def capture():
+        d = body()
+        phase, chosen, start, is_live = d.get("phase"), d.get("sources"), d.get("start", 0), d.get("live", False)
+        if phase not in ("setup", "playing"):
+            raise ValueError("Choose setup or playing")
+        if not live.match:
+            raise ValueError("Start a match first")
+        if not isinstance(chosen, list) or not 1 <= len(chosen) <= 2 or not all(isinstance(s, str) for s in chosen) or len(set(chosen)) != len(chosen):
+            raise ValueError("Choose the table camera, and if you have one, a different player camera")
+        if type(start) not in (int, float) or not 0 <= start < 86400 or type(is_live) is not bool:
+            raise ValueError("Check the start time")
+        source = dict(live=is_live, start=0 if is_live else start, shown=chosen, settings=check_settings(d.get("settings") or {}))
+        if practice and chosen == ["practice"]:
+            from shotlog.practice import feeds
+
+            more, finder = feeds()
+            source.update(more, sources=chosen, finder=finder, live=False, start=0)
+        elif is_live:
+            if not all(s.isdecimal() and int(s) <= 32 for s in chosen):
+                raise ValueError("Use camera numbers from 0 to 32")
+            source.update(sources=chosen, start=since(book.view(live.match)["started"]))
+        else:
+            if not all(Path(s).name == s and Path(s).suffix.lower() in VIDEOS and (videos / s).is_file() for s in chosen):
+                raise ValueError("Unknown recording")
+            source["sources"] = [str(videos / s) for s in chosen]
+        if phase == "playing" and not source["live"]:
+            logged = [s["time"] for s in book.view(live.match)["shots"] if s["source"] == "camera"]
+            if logged and max(logged) >= source["start"]:
+                raise ValueError(f"This match already has camera shots up to {max(logged):.0f} seconds. "
+                                 "Start later than that, or begin a new match.")
+        live.start(phase, source, bool(d.get("fast")))
+        return jsonify(ok=True)
+
+    @app.post("/api/v1/capture/stop")
+    def stop():
+        live.stop()
+        return jsonify(ok=True)
+
+    @app.post("/api/v1/teach")
+    def teach():
+        d = body()
+        if not live.running or "track" not in d or "player" not in d:
+            raise ValueError("Show the picture, then choose a person in it")
+        live.teach(d["track"], d["player"])
+        return jsonify(live.state()["shirts"])
+
+    @app.post("/api/v1/forget")
+    def forget():
+        player = body().get("player")
+        if not live.match or player is not None and (type(player) is not int or not 0 <= player < len(live.group)):
+            raise ValueError("Choose a player of this match")
+        live.forget(player)
+        keep_shirts()
+        return jsonify(live.state()["shirts"])
+
+    @app.post("/api/v1/rack")
+    def rack():
+        if not live.match:
+            raise ValueError("Start a match first")
+        live.rack_ready()
+        return jsonify(ok=True)
+
+    @app.get("/api/v1/frame.jpg")
+    def frame():
+        return Response(live.frame, status=200 if live.frame else 204, mimetype="image/jpeg")
+
+    @app.get("/api/v1/people.jpg")
+    def people():
+        """The player camera alone, for pointing at people."""
+        picture = live.shooter.frame if live.running else None
+        if picture is None:
+            return "", 204
+        import cv2
+
+        small = cv2.resize(picture, (960, round(960 * picture.shape[0] / picture.shape[1])))
+        return Response(cv2.imencode(".jpg", small)[1].tobytes(), mimetype="image/jpeg")
+
+    return app

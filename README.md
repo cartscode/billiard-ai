@@ -1,5 +1,7 @@
 # 9-ball AI on Windows
 
+**Shot logger:** a small program of its own that recognises the player by shirt and keeps an editable shot log. See [docs/shotlog/README.md](docs/shotlog/README.md).
+
 ## Sharks Arena player review v3
 
 The [v3 setup and evaluation guide](results/arena-paired.md) covers the separate replay tool for lime and yellow jerseys in the angled arena recording. It flags possible aiming poses for manual review and leaves scores and the dashboard detector unchanged. Keep the YOLO26n base identified in [the crop metrics](results/arena-crops.json) at the project root.

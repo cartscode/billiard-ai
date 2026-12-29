@@ -297,10 +297,12 @@ def run(config, stop, publish, record, scan=False):
     if model and tuning["size"] != "dual":
         model.sizes = (int(tuning["size"]),)
     device = model.device if model else ("cpu" if device is None else device)
-    watching = not simulated and (scan or tuning["people"] == "on")
-    stance = YOLO(str(MODEL.with_name("arena-stance.pt"))) if watching else None
-    head = Jerseys() if watching and MODEL.exists() else None
-    general = YOLO(str(MODEL.parents[1] / "yolo26n.pt")) if live and watching else None
+    recognise = config.get("recognise")  # the shot logger brings its own way to tell players apart
+    networked = not simulated and (scan or tuning["people"] == "on")
+    watching = networked or bool(recognise)
+    stance = YOLO(str(MODEL.with_name("arena-stance.pt"))) if networked else None
+    head = Jerseys() if networked and MODEL.exists() and not recognise else None
+    general = YOLO(str(MODEL.parents[1] / "yolo26n.pt")) if networked and (live or recognise) else None
     tracks = PlayerTracks()
     history = deque()
     tracker = new_tracker()
@@ -310,7 +312,8 @@ def run(config, stop, publish, record, scan=False):
     away = same_table = None
     picture = b""
     try:
-        for src in config["sources"]:
+        feeds.extend(config.get("feeds") or ())
+        for src in config["sources"] if not feeds else ():
             feeds.append(
                 simulated
                 if simulated
@@ -439,8 +442,10 @@ def run(config, stop, publish, record, scan=False):
             if watching and not fallback and (not switched or label == "side" or len(pair) > 1) and (
                 scan or i % 2 or live
             ):
-                persons, aim = classify(
-                    angle, stance, head, tracks, t, device, general, tuning
+                persons, aim = (
+                    recognise(angle, stance, tracks, t, device, general, tuning)
+                    if recognise
+                    else classify(angle, stance, head, tracks, t, device, general, tuning)
                 )
                 history.append((t, aim))
                 while history and t - history[0][0] > 3:

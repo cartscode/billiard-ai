@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sharks shot logger</title>
+<link rel="stylesheet" href="/static/style.css">
+<header id="top">
+  <h1>Shot logger</h1>
+  <p id="status" role="status"></p>
+  <div class="row">
+    <button id="rack" hidden>Balls are racked</button>
+    <button id="startLog" class="main" hidden>Start logging</button>
+    <button id="stop" hidden>Stop</button>
+    <button id="setupButton" aria-expanded="false" aria-controls="setup">Setup</button>
+    <details id="sections"><summary>Sections</summary><div id="sectionList"></div></details>
+  </div>
+</header>
+<p id="problem" role="alert" hidden></p>
+<div id="page">
+  <main id="grid" aria-label="Dashboard"></main>
+  <aside id="setup" aria-label="Setup" hidden></aside>
+</div>
+<dialog id="editor" aria-labelledby="editorTitle"></dialog>
+<template id="card"><section class="card"><header><button class="grip" title="Drag to move. Arrow keys move, Shift and arrow keys resize."></button><h2></h2><span class="extra"></span></header><div class="body"></div><span class="corner" title="Drag to resize"></span></section></template>
+<script src="/static/app.js"></script>
+</html>

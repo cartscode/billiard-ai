@@ -255,10 +255,11 @@ async function openGuide(){
  }
  function reports(state){
    historyPage.innerHTML=state.history.map(h=>'<div class="report"><strong>'+esc(h.label)+'</strong><div class="row"><button data-report="'+esc(h.key)+'">View report</button>'+(h.open&&!h.current?'<button data-reopen="'+esc(h.key)+'">Continue this match</button>':'')+'<a href="/desk/excel/'+esc(h.key)+'">Excel</a></div></div>').join('')||'<p>No matches yet.</p>'
-   if(state.damaged?.length)historyPage.insertAdjacentHTML('beforeend','<p class="warn"><b>'+(state.damaged.length===1?'One match file is':state.damaged.length+' match files are')+' damaged and cannot be opened.</b> Your other matches are fine. In the records folder: '+state.damaged.map(f=>esc(f.key)+'.json').join(', ')+'</p>')
+   if(state.damaged?.length)historyPage.insertAdjacentHTML('beforeend','<p class="warn top"><b>'+(state.damaged.length===1?'One match file is':state.damaged.length+' match files are')+' damaged and cannot be opened.</b> Your other matches are fine.</p>'+state.damaged.map(f=>'<div class="report"><span>'+esc(f.key.slice(0,8))+' · '+(f.copy?'Copy from '+esc(f.copy):'No copy found')+'</span>'+(f.copy?'<button data-restore="'+esc(f.key)+'">Restore from the copy</button>':'')+'</div>').join(''))
  }
  historyPage.onclick=async e=>{
-   if(e.target.dataset.reopen){if(await act('reopen',{id:e.target.dataset.reopen})){$('history').value='';await refresh();show('live')}}
+   if(e.target.dataset.restore)await act('restore',{id:e.target.dataset.restore})
+   else if(e.target.dataset.reopen){if(await act('reopen',{id:e.target.dataset.reopen})){$('history').value='';await refresh();show('live')}}
    else if(e.target.dataset.report){$('history').value=e.target.dataset.report;$('history').onchange();show('live')}}
  function newSetup(){
    if(!deskState.running){unlocked=step=0;locked=null;scanKey='';$('history').value='';refresh()}
@@ -399,8 +400,8 @@ async function openGuide(){
    $('usePockets').disabled=!candidate
    $('calMessage').textContent=points&&calSource===sourceId()?'Using saved pocket locations.':candidate?'Six stable pockets detected.':'Automatic calibration. For a fixed map, run the check on a clear overhead view.'
    $('diagram').innerHTML='<svg viewBox="0 0 400 225"><rect x="8" y="8" width="384" height="209" rx="12" fill="#11473f" stroke="#537574" stroke-width="6"/>'+(candidate||points||[]).map(([x,y])=>'<circle cx="'+(x*400)+'" cy="'+(y*400)+'" r="8" fill="#061619" stroke="#63ffdb" stroke-width="2"/>').join('')+'</svg>'
-   $('monitor').textContent=[s.status,v?.device||'Local inference',v?v.fps+' / '+v.target+' FPS':'FPS pending',v?.view||'',s.running?(v?.slow?'Camera calls paused, too slow':v?.ready?'Ball tracking enabled':'Ball tracking paused'):'Feed inactive',v?'Pockets '+(v.pockets||0)+'/6':'',v?'Numbered balls '+(v.balls||0):''].filter(Boolean).join('    /    ')
-   if(page==='history'&&lastHistory!==JSON.stringify(s.history)){lastHistory=JSON.stringify(s.history);reports(s)}
+   $('monitor').textContent=[s.status,v?.device||'Local inference',v?v.fps+' / '+v.target+' FPS':'FPS pending',v?.view||'',s.running?(v?.lost?'Camera not ready':v?.slow?'Camera calls paused, too slow':v?.ready?'Ball tracking enabled':'Ball tracking paused'):'Feed inactive',v?'Pockets '+(v.pockets||0)+'/6':'',v?'Numbered balls '+(v.balls||0):''].filter(Boolean).join('    /    ')
+   if(page==='history'&&lastHistory!==JSON.stringify([s.history,s.damaged])){lastHistory=JSON.stringify([s.history,s.damaged]);reports(s)}
    if(page==='setup'&&$('tool').contains(note)&&!s.running){show('setup');return}
    if(page==='setup'){
      $('forward').disabled=s.running||starting

@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+import shutil
 import threading
 import time
 import uuid
@@ -23,6 +24,7 @@ import simulation
 bp = Blueprint("desk", __name__, url_prefix="/desk")
 ROOT = Path(__file__).resolve().parent
 STORE = ROOT / ".local" / "matches"
+BACKUP = None  # set by run_desk.py --backup, for copies on another drive
 SIMULATION = False  # set by run_desk.py --simulation, together with a separate STORE
 lock = threading.RLock()
 # Fouls the camera can only guess from first movement and rail evidence.
@@ -33,6 +35,7 @@ setup_check = None  # the last finished check: what was checked, with which sett
 found = {"busy": False, "live": False, "items": []}  # sources to choose from
 pictures = {}  # their pictures, by source id
 session = {"status": "Ready", "running": False, "crops": {}}
+backup_problem = ""  # shown to the operator when the last copy could not be written
 listed = {}  # match file -> (its time and size, what the match list shows), so old files are read once
 watching = set()  # camera pictures being sent to the venue network
 stop = threading.Event()
@@ -51,10 +54,15 @@ def read(path, default):
     return json.loads(path.read_text(encoding="utf8")) if path.exists() else default
 
 
-def save(path, data):
+def save(path, data, sure=False):
+    """Replace a file in one step. sure: wait until it is on the disk, so a power cut cannot empty it."""
     path.parent.mkdir(exist_ok=True, parents=True)
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf8")
+    with open(tmp, "w", encoding="utf8", newline="") as f:
+        f.write(json.dumps(data, ensure_ascii=False))
+        if sure:
+            f.flush()
+            os.fsync(f.fileno())
     for wait in (0.02, 0.05, 0.1, 0.2, 0.4, None):
         try:
             return os.replace(tmp, path)
@@ -100,19 +108,72 @@ def entry(path):
     return dict(key=path.stem, label=label, open=state["winner"] is None)
 
 
+def today():
+    return datetime.now().strftime("%Y-%m-%d")
+
+
+def backups():
+    return BACKUP or STORE.parent / "backups" / STORE.name
+
+
+def back_up(m):
+    """Keep a second copy of the match, one per day. Scoring goes on when this fails."""
+    global backup_problem
+    folder = backups() / today()
+    try:
+        save(folder / (m["key"] + ".json"), m, sure=True)
+        people, copy = STORE / "profiles.json", folder / "profiles.json"
+        if people.is_file() and not (
+            copy.is_file() and copy.stat().st_mtime_ns == people.stat().st_mtime_ns
+        ):
+            shutil.copy2(people, copy)
+        backup_problem = ""
+    except OSError:
+        backup_problem = "The backup copy could not be saved. The match itself is saved. Check the backup folder and the free disk space."
+
+
+def known(path):
+    """entry(path), read again only when the file changed."""
+    info = path.stat()
+    stamp = info.st_mtime_ns, info.st_size
+    if listed.get(path, (None,))[0] != stamp:
+        listed[path] = stamp, entry(path)
+    return listed[path][1]
+
+
+def newest_copy(key):
+    """The latest copy of a match that can be read."""
+    return next((p for p in sorted(backups().glob(f"*/{key}.json"), reverse=True) if known(p)), None)
+
+
+def restore(key):
+    """Bring a damaged match back from its latest copy. The damaged file is kept beside it."""
+    if not any(f["key"] == key for f in matches()[1]):
+        raise ValueError("Only a damaged match can be restored")
+    if session["running"] and key == current():
+        raise ValueError("Stop the active feed first")
+    copy = newest_copy(key)
+    if not copy:
+        raise ValueError("There is no readable copy of this match")
+    path = STORE / (key + ".json")
+    try:
+        shutil.copy2(path, STORE / f"{key}.damaged-{datetime.now():%Y%m%d-%H%M%S}")
+        save(path, stored(copy))
+    except OSError:
+        raise ValueError("The match file is in use or the disk is full. Nothing was changed. Try again.") from None
+
+
 def matches():
     """(every readable match, newest first, and the damaged files)."""
     good, damaged, now = [], [], current()
-    files = [(p.stat(), p) for p in STORE.glob("?" * 32 + ".json")]
-    for info, path in sorted(files, key=lambda f: f[0].st_mtime_ns, reverse=True):
-        stamp = info.st_mtime_ns, info.st_size
-        if listed.get(path, (None,))[0] != stamp:
-            listed[path] = stamp, entry(path)
-        row = listed[path][1]
+    for path in sorted(STORE.glob("?" * 32 + ".json"), key=lambda p: p.stat().st_mtime_ns, reverse=True):
+        row = known(path)
         if row:
             good.append(row | dict(current=path.stem == now))
         else:
-            damaged.append(dict(key=path.stem, current=path.stem == now))
+            copy = newest_copy(path.stem)
+            when = copy and datetime.fromtimestamp(copy.stat().st_mtime).strftime("%Y-%m-%d %H:%M")
+            damaged.append(dict(key=path.stem, current=path.stem == now, copy=when))
     return good, damaged
 
 
@@ -270,7 +331,8 @@ def queue_view(m):
                 live=bool(
                     p.get("pending")
                     and call is calls[-1]
-                    and session.get("running")
+                    and watched()
+                    and session.get("moving", True)
                     and not (session.get("metrics") or {}).get("slow")
                 ),
                 entries=entries,
@@ -288,6 +350,11 @@ def queue_view(m):
             )
         )
     return view
+
+
+def watched():
+    """A source is running and shows the table."""
+    return bool(session.get("running")) and not (session.get("metrics") or {}).get("lost")
 
 
 def repeat(m, p):
@@ -590,6 +657,7 @@ def capture(config, key):
         config["rack_event"] = lambda e, t, c: on_rack(key, e, t, c)
 
     def publish(frame, crops, aim, t, moving):
+        away = (config.get("metrics") or {}).get("lost")
         with lock:
             session["crops"].update(crops)
             session.update(
@@ -599,6 +667,10 @@ def capture(config, key):
                 moving=moving,
                 status="Checking the source"
                 if diagnostic
+                else "Camera lost"
+                if away == "lost"
+                else "Checking the camera"
+                if away
                 else "Tracking"
                 if key
                 else "Scanning",
@@ -608,9 +680,14 @@ def capture(config, key):
     def record(e):
         if diagnostic or not key:
             return
+        if e.get("camera"):
+            access.record(key, e["camera"], time=e["time"])
+            return
         if e.get("pending") or e.get("kind"):
             e.update(origin=origin, model=model)
         with lock:
+            if e.get("pending"):
+                session["moving"] = True
             camera_event(load(key), e)
 
     origin = model = None
@@ -760,7 +837,7 @@ def public_score():
         if request.args.get("id") and g.role == "view" and request.args["id"] != current():
             abort(403)  # viewers follow the current match only
         m = load(request.args.get("id"))
-        live = session["running"] and not request.args.get("id")
+        live = watched() and not request.args.get("id")
         shown = None
         if m:
             p = public(m)
@@ -800,7 +877,7 @@ def state():
             labels=labels,
             confirmation_required=True,
             simulation=SIMULATION,
-            access=dict(operator=g.operator, here=not g.network, problem=access.problem,
+            access=dict(operator=g.operator, here=not g.network, problem=access.problem or backup_problem,
                         asking=len(access.asking) if not g.network else 0),
             check=setup_check,
             found=found,
@@ -997,7 +1074,8 @@ def action():
         answer = act(d, op)
         if isinstance(answer, tuple) or op in ("look", "scan", "diagnostic"):
             return answer
-        if m := load():
+        if m := load(d["id"] if op == "restore" else None):
+            back_up(m)
             about = affected(m, op, d)
             access.record(m["key"], op, score="–".join(map(str, score(m)["score"])), revision=revision(m), **about)
         return answer
@@ -1022,6 +1100,9 @@ def act(d, op):
                 found.clear()
                 found.update(busy=True, live=live, items=[])
                 threading.Thread(target=look, args=(live,), daemon=True, name="look").start()
+                return jsonify(ok=True)
+            if op == "restore":
+                restore(d.get("id"))
                 return jsonify(ok=True)
             if op == "reopen":
                 if not any(h["key"] == d.get("id") and h["open"] for h in matches()[0]):

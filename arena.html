@@ -41,7 +41,7 @@ dialog{background:#101e29;color:#eef8fa;border:1px solid #31505b;border-radius:1
 @media(max-width:900px){#workspace:not(.editing)>[data-lane]{display:contents}#workspace{grid-template-columns:minmax(0,1fr)}.editing .panel{order:initial!important}}
 </style></head><body>
 <header><div class="brand"><svg viewBox="0 0 64 45" fill="#56e2c2"><path d="M2 35Q23 30 25 4Q50 9 57 32L42 28L48 34Q30 29 2 35M2 41Q27 31 60 38Q41 37 31 43Z"/></svg><span>SHARKS <b>ARENA</b></span></div><div class="row"><a class="panelLink" id="cast" href="/desk/broadcast?mode=rotate" target="_blank" rel="noopener">▸ Commercial</a><select id="history" aria-label="Match history"><option value="">Current match</option></select><a id="export" hidden>↓ Excel</a><button id="newMatch" onclick="setup.open=true;setup.scrollIntoView({behavior:'smooth'})">+ New match</button><div id="accessBar" class="row"></div></div></header>
-<main><p id="simulated" class="simulated" hidden><b>SIMULATION</b> Not a real match. Records are kept apart from real ones.</p><p id="recordProblem" class="simulated" role="alert" hidden></p><p id="damagedMatch" class="simulated" role="alert" hidden><b>The file of the current match is damaged and cannot be opened.</b> It is kept as it is. Continue another match on the Reports page, or start a new one.</p><p id="changed" class="changed" role="status" hidden></p><article id="outdated" role="alert" hidden>
+<main><p id="simulated" class="simulated" hidden><b>SIMULATION</b> Not a real match. Records are kept apart from real ones.</p><p id="recordProblem" class="simulated" role="alert" hidden></p><p id="damagedMatch" class="simulated" role="alert" hidden><b>The file of the current match is damaged and cannot be opened.</b> Restore it on the Reports page, or start a new match. The damaged file is kept.</p><p id="changed" class="changed" role="status" hidden></p><article id="outdated" role="alert" hidden>
 <h2>This desk is running an older server</h2>
 <p>Stop the old feed before starting another match. Your recorded shots stay in match history.</p>
 <a class="panelLink" href="/">Reload the match desk</a>
@@ -399,7 +399,7 @@ async function refresh(){
  if(JSON.stringify(profiles)!==JSON.stringify(s.profiles)||!initialized){profiles=s.profiles;if(!initialized)roster();updateOptions()}
  if(!initialized){$('setup').open=!s.match;initialized=true}
  if(JSON.stringify(s.history)!==lastHistory){lastHistory=JSON.stringify(s.history);$('history').innerHTML=opt('','Current match')+s.history.map(h=>opt(h.key,h.label)).join('');$('history').value=id}
- $('status').textContent=id?'Archive':s.status;$('clock').textContent=id?s.match.date:s.seconds!=null?s.seconds+' s · '+(s.moving?'Shot in progress':'Table feed'):'Standby'
+ $('status').textContent=id?'Archive':s.status;$('status').parentElement.classList.toggle('warn',!id&&(s.running&&!!s.metrics?.lost||s.status.startsWith('Capture error')));$('clock').textContent=id?s.match.date:s.seconds!=null?s.seconds+' s · '+(s.moving?'Shot in progress':'Table feed'):'Standby'
  $('stop').hidden=!s.running||!!id;$('resume').hidden=!s.match||!!id||s.running
  $('outdated').hidden=!!s.labels;$('damagedMatch').hidden=!(s.damaged||[]).some(f=>f.current);$('simulated').hidden=!s.simulation
  canLock=!!s.confirmation_required

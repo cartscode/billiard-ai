@@ -28,12 +28,22 @@ None of these changed the public score, because an operator has to confirm. But 
 
 Who breaks first can still come from the shirt, if the opening shot is set to Auto.
 
+## Added afterwards: end of Milestone 1
+
+| Item | How it works | Checked |
+|---|---|---|
+| Lost camera (G21) | The desk tries again every 2 seconds and says so on screen. It continues only when at least 4 pockets are where they were, and stops if the view is different. The open shot is left for the operator | Pretend camera, away for 10 s: tracking resumed by itself 0.9 s after it was back |
+| Backups (G31) | Every decision is also written to `backups/<store>/<date>/`. A damaged match can be restored on the Reports page. The damaged file is kept | Restored a match with its score. `python -B qa/kill_check.py`: 20 forced kills, 86 confirmed shots, 0 lost |
+| Gemini (G23) | `dashboard.cmd` sets it to 0 | Test reads the launcher |
+
 ## Still open
 
 - A moving ball that gets hidden just before a pocket is still suggested as a pot.
 - If a player misses every ball straight after a foul, the desk takes it for placing the cue ball. Add that shot by hand.
-- A lost USB camera still ends tracking. Connect it again by hand.
 - Winner breaks only. No alternate break.
-- `dashboard.cmd` still turns Gemini on for the old tracker.
-- No automatic backup of match files.
+- Reconnecting has not been tried with a real camera.
+- With two cameras, only the overhead one is checked for the same view after a reconnect.
+- Copies are never deleted. They are on the same drive unless the desk is started with `--backup`.
+- Camera calls that nobody decided yet are copied with the next decision, not before.
+- A power cut was not tested, only ending the program.
 - The first screen after a start reads every saved match once: about 6 seconds with 50 large matches. After that, 0.02 seconds.

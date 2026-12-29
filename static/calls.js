@@ -21,7 +21,10 @@ const LIGHT={dim:'The light is too dim',bright:'The light is too bright',colour:
 function cameraNotices(s){
  const v=s.running&&s.metrics
  if(!v)return []
- return [v.slow&&'<b>Camera calls are paused.</b> This computer looks at the table fewer than 5 times a second, so it would miss shots. Score by hand. Closing other programs may help. Or press <b>Change source</b> to check a lighter setting.',
+ if(v.lost==='lost')return ['<b>The camera is not connected.</b> The desk keeps trying to reach it. Check the cable, and score by hand until it is back.']
+ if(v.lost)return ['<b>The camera is back.</b> The desk is checking that it shows the same table. Score by hand until this message is gone.']
+ return [v.away?.[1]&&s.seconds-v.away[1]<120&&'<b>The camera was away from '+clockText(v.away[0])+' to '+clockText(v.away[1])+'.</b> Add any shot it missed.',
+  v.slow&&'<b>Camera calls are paused.</b> This computer looks at the table fewer than 5 times a second, so it would miss shots. Score by hand. Closing other programs may help. Or press <b>Change source</b> to check a lighter setting.',
   !v.slow&&v.yellow_doubt&&'<b>'+LIGHT[v.yellow_doubt]+' to tell the 1 from the 9.</b> The camera will ask you when one of them is potted.'].filter(Boolean)
 }
 function renderCalls(s,archive){

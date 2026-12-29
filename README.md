@@ -122,6 +122,11 @@ Run `python -m flask --app App run --port 5015` from the project directory. Open
 11. Arm the match before the lift. Use Start now if a lift was missed. With triangle start disabled, start scoring immediately.
 12. Monitor the live table, numbered balls, shot log and review count. Use Arrange layout to move panels, then Done arranging. The layout saves locally.
 
+### If something goes wrong
+
+- **Camera lost:** the desk keeps trying to reach it and continues by itself when the same table is visible again. Score by hand meanwhile, and add any shot it missed. If the view changed, run the setup check and continue the match.
+- **Damaged match file:** open Reports and choose Restore from the copy. The desk keeps one copy per match per day in `backups`, beside the records. Use `python run_desk.py --backup E:\sharks` to keep the copies on another drive. Copies are never deleted. Sign-in data is not copied.
+
 ### Review and records
 
 Every camera shot waits in the Camera call panel and changes nothing public until you decide it, oldest first. Press Enter to confirm, 1 to 9 to change the potted balls, E to correct other details, X to reject and R to replay. When the camera can only guess a foul, answer F (foul) or N (no foul). Calls are never accepted by waiting. Corrections, rejections and edits stay in the correction log. To fix an earlier shot, open it in the shot log and choose Edit; later scores are worked out again. A warning appears if a ball that was called potted is still visible on the table. Manual shots without enough information are flagged for review. Open the row and choose Accept call or Mark safety for a non-break miss. Both misses and safeties stay in history. A safety never increases the miss count. An interrupted shot stays in the panel until you correct or reject it. Add shot records a missed detection. Check the score and remaining balls after corrections.

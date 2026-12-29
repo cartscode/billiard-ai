@@ -14,6 +14,7 @@ from scripts.pace import Pace
 from scripts.player_tracks import PlayerTracks, overlap, suggest
 from scripts.pot_watch import PotWatch
 from scripts.rack_watch import RackWatch
+from scripts.reconnect import Connection, SameTable
 from scripts.setup_check import SetupCheck
 from scripts.shot_tracker import ShotTracker
 from scripts.view_check import ViewGate
@@ -288,6 +289,10 @@ def run(config, stop, publish, record, scan=False):
     history = deque()
     tracker = new_tracker()
     trace = []
+    table = []  # the six pockets, as last known
+    lost = None  # None, "lost" while a camera is away, "checking" until it shows the same table
+    away = same_table = None
+    picture = b""
     try:
         for src in config["sources"]:
             feeds.append(
@@ -300,6 +305,9 @@ def run(config, stop, publish, record, scan=False):
                 else Clip(src, config["start"])
             )
         start = time.monotonic()
+        connection = Connection(
+            feeds, None if "receiver" in config else lambda k: Camera(int(config["sources"][k]), cv2.CAP_ANY), start
+        )
         prev = [-1] * len(feeds)
         last = start
         fps = tuning["fps"] if live else min(tuning["fps"], *[f.fps for f in feeds])
@@ -311,8 +319,28 @@ def run(config, stop, publish, record, scan=False):
         while not stop.is_set():
             if live:
                 now = time.monotonic()
+                worked = i and not (scan or diagnostic)  # then a lost camera is worth waiting for
+                if worked and connection.missing(now):
+                    if lost != "lost":
+                        t = max(p[1] for p in pair) - start
+                        if lost is None:
+                            away = [round(t + config["start"], 1), None]
+                            record(dict(camera="camera lost", time=away[0]))
+                        lost, same_table = "lost", None
+                        interrupted += int(bool(tracker.shot))
+                        tracker = new_tracker()
+                        trace, clip = [], None
+                        config["metrics"] = config["metrics"] | dict(lost=lost, away=away, interrupted=interrupted)
+                        publish(picture, {}, None, away[0], False)
+                    for k in connection.retry(now):
+                        prev[k] = -1
+                    last = now
+                    stop.wait(0.2)
+                    continue
                 pair = [f.last for f in feeds]
                 if any(f.failed for f in feeds):
+                    if worked:  # it failed just now: the next round deals with it
+                        continue
                     raise ValueError("Camera unavailable")
                 if (
                     not all(pair)
@@ -330,6 +358,12 @@ def run(config, stop, publish, record, scan=False):
                 last = now
                 prev = [p[0] for p in pair]
                 t = now - start
+                if lost == "lost":  # it is back, but nothing from before the gap may be used
+                    lost, same_table = "checking", SameTable(table)
+                    gate = ViewGate()
+                    pace.cut()
+                    history.clear()
+                    tracks, persons, aim = PlayerTracks(), [], None
             else:
                 t = i / fps
                 pair = [f.sample(t) for f in feeds]
@@ -438,6 +472,17 @@ def run(config, stop, publish, record, scan=False):
                         ((a + c) / 2, (b + d) / 2)
                         for a, b, c, d in (o["bbox"] for o in dets if o["class"] == "pocket")
                     ]
+                    if same_table:
+                        centres = [tracker._center(o["bbox"]) for o in dets if o["class"] == "pocket"]
+                        same = same_table.look(centres)
+                        if same is False:
+                            raise ValueError(
+                                "The camera came back with a different view. Run the setup check, then continue the match."
+                            )
+                        if same:
+                            lost = same_table = None
+                            away = [away[0], round(t + config["start"], 1)]
+                            record(dict(camera="camera back", time=away[1]))
                     counts["six_pockets"] += int(names.count("pocket") == 6)
                     counts["cue"] += int("cue_ball" in names)
                     counts["balls"] = sum(n[0].isdigit() for n in names)
@@ -463,7 +508,7 @@ def run(config, stop, publish, record, scan=False):
                             counts["calibration"] = (
                                 np.median(samples, axis=0).round(5).tolist()
                             )
-                if phase != "playing":
+                if phase != "playing" and not lost:
                     if camera_view(frame) == "top":
                         event = rack_watch.update(frame, dets, t)
                         if event:
@@ -487,7 +532,7 @@ def run(config, stop, publish, record, scan=False):
                 # With only one of them left on the table there is nothing to mix up.
                 mix_up = doubt.reason if remaining is None or {1, 9} <= set(remaining) else None
                 counts["yellow_doubt"] = mix_up
-                scoring = phase == "playing" and not pace.slow
+                scoring = phase == "playing" and not pace.slow and not lost
                 if scoring:
                     seconds = t + config["start"]
                     for n in pot_watch.update(
@@ -496,6 +541,8 @@ def run(config, stop, publish, record, scan=False):
                         record(dict(seen_again=n, time=round(seconds, 2)))
                 dets = active_detections(tracker, dets, remaining)
                 events = tracker.update(dets, t) if scoring else []
+                if len(tracker.pockets) == 6:
+                    table = list(tracker.pockets)
                 if tracker.shot:
                     trace.append((t, tracker._telemetry()))
                 if tracker.shot:
@@ -661,11 +708,14 @@ def run(config, stop, publish, record, scan=False):
                 fps=round(measured, 1),
                 target=fps,
                 slow=pace.slow,
+                lost=lost,
+                away=away,
                 looks=pace.rate and round(pace.rate, 1),
                 device="CPU" if device == "cpu" else "GPU " + str(device),
             )
+            picture = cv2.imencode(".jpg", view)[1].tobytes()
             publish(
-                cv2.imencode(".jpg", view)[1].tobytes(),
+                picture,
                 crops,
                 aim,
                 round(t + config["start"], 1),

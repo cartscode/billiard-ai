@@ -15,6 +15,21 @@ def store_for(simulation, chosen):
     return base / ("simulation" if simulation else "matches")
 
 
+def backup_for(simulation, chosen):
+    """The folder for copies, or None for the usual one beside the records."""
+    if not chosen:
+        return None
+    folder = Path(chosen).expanduser().resolve() / ("simulation" if simulation else "matches")
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        test = folder / "write.test"
+        test.write_text("")
+        test.unlink()
+    except OSError:
+        raise SystemExit(f"Cannot write to the backup folder {folder}. Check the drive, or choose another folder.") from None
+    return folder
+
+
 def claim(store):
     """Hold a lock file for as long as this desk runs, so two desks cannot write one store."""
     store.mkdir(parents=True, exist_ok=True)
@@ -40,6 +55,7 @@ def arguments(argv=None):
     parser.add_argument("--port", type=int, default=5020)
     parser.add_argument("--simulation", action="store_true", help="simulated sources, separate records")
     parser.add_argument("--data", help="folder for match records (default: .local in this project)")
+    parser.add_argument("--backup", help="folder for copies of the records, for example on another drive")
     parser.add_argument("--network", metavar="ADDRESS", help="also open the desk on this venue address of this computer")
     parser.add_argument("--subnet", help="venue network that may connect (default: ADDRESS/24)")
     parser.add_argument("--cert", help="certificate file, to encrypt the venue network")
@@ -63,13 +79,14 @@ def main():
     if args.port in (5000, 5015):
         raise SystemExit("Ports 5000 and 5015 belong to the current desk. Choose another port.")
     store = store_for(args.simulation, args.data)
+    backup = backup_for(args.simulation, args.backup)
     lock = claim(store)
     import access
     import App
     import matchdesk
     import venue_server
 
-    matchdesk.STORE, matchdesk.SIMULATION = store, args.simulation
+    matchdesk.STORE, matchdesk.SIMULATION, matchdesk.BACKUP = store, args.simulation, backup
     os.chdir(ROOT)
     venue = None
     if args.network:
@@ -80,6 +97,7 @@ def main():
     print(f"{'SIMULATION' if args.simulation else 'Match'} desk: http://127.0.0.1:{args.port}/")
     print(f"Public score: http://127.0.0.1:{args.port}/desk/broadcast?mode=rotate")
     print(f"Records: {store}")
+    print(f"Copies: {matchdesk.backups()}")
     if "onedrive" in str(store).lower() and not args.simulation:
         print("Warning: this folder syncs to OneDrive. Use --data with a folder that does not sync.")
     here = venue_server.server(App.app, "127.0.0.1", args.port)

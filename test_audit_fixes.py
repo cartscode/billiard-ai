@@ -86,7 +86,7 @@ def test_a_damaged_old_match_is_reported_and_the_desk_keeps_working(client, cont
     (desk.STORE / (first + ".json")).write_text(content)
     s = d.state
     assert s["match"]["key"] == d.key and [h["key"] for h in s["history"]] == [d.key]
-    assert s["damaged"] == [dict(key=first, current=False)]
+    assert [(f["key"], f["current"]) for f in s["damaged"]] == [(first, False)]
     assert client.get("/desk/career/" + s["match"]["players"][0]["id"]).status_code == 200
 
 
@@ -94,7 +94,8 @@ def test_a_damaged_current_match_is_named_and_never_overwritten(client):  # noqa
     d = Desk(client)
     path = desk.STORE / (d.key + ".json")
     path.write_text('{"key": "ab')
-    assert d.state["match"] is None and d.state["damaged"] == [dict(key=d.key, current=True)]
+    assert d.state["match"] is None
+    assert [(f["key"], f["current"]) for f in d.state["damaged"]] == [(d.key, True)]
     assert client.get("/desk/public").json["match"] is None
     d.post("shot", ok=False, kind="Legal", pots=[1])
     d.post("start", confirmed=True, players=[dict(name="Cy"), dict(name="Di")])

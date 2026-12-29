@@ -15,7 +15,8 @@
 
 - [ ] PyTorch loads and `python -m pytest` passes
 - [ ] Desk plus OBS for one hour: frame rate, dropped stream frames, GPU, memory, temperature
-- [ ] Analysis stays above 5 frames per second. Below 3, score by hand
+- [ ] Analysis stays above 5 frames per second. Below that the desk pauses camera calls. Score by hand
+- [ ] Repeat in the dimmest light used on a match night. Note how often the desk asks "1 or 9?"
 - [ ] Time from ball drop to call on screen
 - [ ] Unplug and reconnect each camera
 - [ ] Compare every camera call with a person's score sheet. Count wrong, missed and extra calls

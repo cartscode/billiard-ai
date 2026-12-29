@@ -13,7 +13,7 @@
 | 4 | No broadcast mode shows an unconfirmed result | Pass | `test_first_path.py`, four modes in the browser |
 | 5 | Stopping the camera does not affect manual scoring | Pass | `test_safe_scoring.py` |
 | 6 | Existing rule tests pass | Pass | `test_referee.py`, `test_studio.py` |
-| 7 | A ball on the lip is never proposed as a pot | Pass on 2 labelled positions with simulated movement | Table below |
+| 7 | A ball on the lip is never proposed as a pot | Default model only. The rack model failed until [step 2](../step2/README.md) | Table below |
 
 ## Old and new version, same input, nobody deciding
 

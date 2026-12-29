@@ -44,7 +44,7 @@ class NoWait(threading.Event):
 def loop(monkeypatch):
     """Returns play(scene, views=None, **config) -> (recorded events, detector confidences)."""
 
-    def play(scene, samples=70, views=lambda i: "top", settings=None, **config):
+    def play(scene, samples=70, views=lambda i: "top", settings=None, unsure=None, fps=10, **config):
         asked, events = [], []
 
         class Table:
@@ -58,13 +58,11 @@ def loop(monkeypatch):
                 asked.append(conf)
                 rows = [ball("pocket", x, y, 0.95, 0.035, 0.062)
                         for x in (0.18, 0.5, 0.82) for y in (0.2, 0.8)]
-                return types.SimpleNamespace(boxes=Boxes(rows + scene(clock["i"])))
+                return types.SimpleNamespace(boxes=Boxes(rows + scene(clock["i"])), unsure=unsure or {})
 
         clock = dict(i=-1)
 
         class Film:
-            fps = 10
-
             def __init__(self, *a):
                 pass
 
@@ -80,12 +78,14 @@ def loop(monkeypatch):
         monkeypatch.setattr(arena_capture, "Detector", Table)
         monkeypatch.setattr(arena_capture, "YOLO", lambda *a: None)
         monkeypatch.setattr(arena_capture, "Jerseys", lambda *a: None)
+        Film.fps = fps
         monkeypatch.setattr(arena_capture, "Clip", Film)
         monkeypatch.setattr(arena_capture, "classify", lambda *a: ([], None))
         config = dict(live=False, sources=["film"], start=0, phase="playing",
                       settings=DEFAULTS | (settings or {}), **config)
         with pytest.raises(EOFError):
             arena_capture.run(config, NoWait(), lambda *a, **k: None, events.append)
+        play.metrics = config["metrics"]
         return events, asked
 
     return play

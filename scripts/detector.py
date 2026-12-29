@@ -8,8 +8,10 @@ from ultralytics import YOLO
 
 if __package__:
     from .yellow import crop, network, tensor
+    from .yellow_doubt import name_yellows
 else:
     from yellow import crop, network, tensor
+    from yellow_doubt import name_yellows
 
 ROOT = Path(__file__).resolve().parents[1]
 REVIEWED = ROOT / "models/9ball-full60.pt"
@@ -63,12 +65,15 @@ class Detector:
             result = self.model.predict(frame, device=self.device, imgsz=size, verbose=False,
                                         conf=CONF if conf is None else conf)[0]
             rows.extend(result.boxes.data.tolist())
+        doubt = {}
         yellow = [b for b in rows if b[5] in (0, 8)]
         if yellow:
             tiles = [crop(frame, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2) for b in yellow]
-            classes = self.stripe(tensor(tiles, self.device)).argmax(1).tolist()
-            for box, stripe in zip(yellow, classes):
+            scores = self.stripe(tensor(tiles, self.device))
+            for box, stripe in zip(yellow, scores.argmax(1).tolist()):
                 box[5] = stripe * 8
+            doubt = name_yellows(yellow, scores.float().softmax(1)[:, 1].tolist(), frame)
         boxes = np.asarray(select(rows), dtype=np.float32).reshape(-1, 6)
         result.update(boxes=torch.as_tensor(boxes, device=result.boxes.data.device))
+        result.unsure = {result.names[label]: why for label, why in doubt.items()}
         return result

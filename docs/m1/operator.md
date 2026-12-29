@@ -10,6 +10,7 @@
 |---|---|
 | Enter | Confirm |
 | 1–9 | Change which balls were potted |
+| Click the answer | When the camera asks a question, such as "Is it down?" or "Was it the 1 or the 9?". Then Enter |
 | F / N | Foul / No foul, when the camera can only guess |
 | E | Correct the details |
 | X | Reject. It was not a shot |
@@ -22,6 +23,8 @@ After each decision the desk shows what changed, for example "Score 0–0 → 1�
 | Pressed the wrong key | **Undo last action**. The camera call comes back |
 | An older shot is wrong | Open it in the shot log, then **Edit** or **Remove**. Later scores are worked out again |
 | Camera missed a shot | **Add shot** |
+| "Camera calls are paused" | The computer is too slow. Score with **Add shot** |
+| "Too dim to tell the 1 from the 9" | Keep going. The desk asks when one is potted |
 | "Still visible on the table" | Look at the table. Correct or reject the call |
 | "Already decided as shot N" | The recording was played again. Reject it |
 | Camera stopped, slow or wrong | Decide the waiting calls, then keep scoring with **Add shot** |

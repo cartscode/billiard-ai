@@ -48,7 +48,7 @@ Python 3.12.10, Flask 3.1.3, NumPy 2.5.5, opencv-python 4.13.0.92, Pillow 13.0.0
 ## Tests
 
 ```powershell
-python -m pytest
+python -m pytest (Get-ChildItem test_*.py).Name
 ```
 
 This needs pytest, openpyxl and a working PyTorch. `test_detector.py` and `test_repeat_players.py` load real networks.

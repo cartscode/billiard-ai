@@ -9,6 +9,7 @@ import threading
 import time
 import uuid
 from datetime import datetime
+from itertools import combinations
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -93,7 +94,7 @@ def forecast(m):
     trial = dict(m, events=list(m["events"]))
     state, calls = score(trial), []
     for p in m.get("proposals", []):
-        call = dict(proposal=p, row=None, won=False, error="")
+        call = dict(proposal=p, row=None, won=False, error="", asks=questions(p, state["remaining"]))
         calls.append(call)
         if p.get("pending"):
             continue
@@ -106,13 +107,71 @@ def forecast(m):
     return state, calls
 
 
+DOUBT = {
+    "dim": "The light is too dim for the camera to tell.",
+    "bright": "The light is too bright for the camera to tell.",
+    "colour": "The light has a different colour than the camera learned.",
+    "unclear": "The camera could not see the stripe clearly.",
+}
+
+
+def questions(p, left):
+    """What the camera could not tell about a call. The operator has to answer each one.
+
+    Every option lists the balls it adds to the pots.
+    """
+    asks = []
+    edge = p.get("edge", [])
+    pots = p.get("pots", []) if not p.get("pending") else [
+        int(k[0]) for k in p.get("pocket_entries", {}) if k[0].isdigit()
+    ]
+    if p.get("unsure_yellow") and {1, 9} <= set(left):
+        down = len({1, 9} & set(pots))
+        maybe = down + len({1, 9} & set(edge))
+        sets = [list(c) for size in range(down, maybe + 1) for c in combinations((1, 9), size)]
+        if len(sets) > 1:
+            labels = {0: "Neither", 1: "{} was potted", 2: "{} and {} were potted"}
+            asks.append(
+                dict(
+                    text="Was it the 1 or the 9? " + DOUBT[p["unsure_yellow"]],
+                    balls=[1, 9],
+                    options=[dict(label=labels[len(c)].format(*c), pots=c) for c in sets],
+                )
+            )
+        edge = [n for n in edge if n not in (1, 9)]
+    for n in edge:
+        if n == 0:
+            asks.append(
+                dict(
+                    text="The cue ball stopped at the edge of a pocket. Is it down?",
+                    balls=[],
+                    options=[
+                        dict(label="Scratch", pots=[], scratch=True),
+                        dict(label="Cue ball is still on the table", pots=[], scratch=False),
+                    ],
+                )
+            )
+        elif n in left and n not in pots:
+            asks.append(
+                dict(
+                    text=f"The {n} stopped at the edge of a pocket. Is it down?",
+                    balls=[n],
+                    options=[
+                        dict(label=f"{n} is down", pots=[n]),
+                        dict(label=f"{n} is still on the table", pots=[]),
+                    ],
+                )
+            )
+    return asks
+
+
 def table(m, state):
     """Balls the capture loop should still track, and potted balls that should stay unseen.
 
     A watched ball maps to the time its watch ends, or None while the rack lasts.
     """
     if state["winner"] is not None:
-        return dict(remaining=(), watched={})
+        return dict(remaining=(), watched={}, settled=())
     ahead, calls = forecast(m)
     watched = {n: None for n in range(1, 10) if n not in state["remaining"]}
     for call in calls:
@@ -125,7 +184,13 @@ def table(m, state):
             watched = {n: end for n in pots}
         else:
             watched.update({n: None for n in pots})
-    return dict(remaining=tuple(ahead["remaining"]), watched=watched)
+    settled = {
+        n
+        for row in state["shots"]
+        if row.get("rack") == state["rack"]
+        for n in m["events"][row["event_index"]].get("edge_down", [])
+    }
+    return dict(remaining=tuple(ahead["remaining"]), watched=watched, settled=tuple(sorted(settled)))
 
 
 def queue_view(m):
@@ -145,10 +210,16 @@ def queue_view(m):
                 time=p.get("time"),
                 origin=p.get("origin"),
                 pending=bool(p.get("pending")),
-                live=bool(p.get("pending") and call is calls[-1] and session.get("running")),
+                live=bool(
+                    p.get("pending")
+                    and call is calls[-1]
+                    and session.get("running")
+                    and not (session.get("metrics") or {}).get("slow")
+                ),
                 entries=entries,
                 row=row,
                 foul_guess=guessed_foul(p, row),
+                asks=call["asks"],
                 error=call["error"],
                 repeat=repeat(m, p),
                 seen_again=[n for n in pots if str(n) in seen],
@@ -256,6 +327,11 @@ def conflicts(m, s):
     ]
 
 
+def shirt(p):
+    """The colour to look for: what the camera calls this shirt, else its own name."""
+    return p.get("seen") or p["kit"]
+
+
 def apply(m, e, state=None):
     """Add one shot to the ledger in memory. Returns the state before and after it."""
     state = state or score(m)
@@ -267,7 +343,7 @@ def apply(m, e, state=None):
         found = [
             i
             for i, p in enumerate(m["players"])
-            if p["kit"] == e.get("kit") and p["kit"] and p["kit"] != "unknown"
+            if shirt(p) == e.get("kit") and shirt(p) and shirt(p) != "unknown"
         ]
         if len(found) == 1:
             opening = not m["events"] and m.get("auto_break", False)
@@ -307,16 +383,16 @@ def identify(m, colors):
     profiles = read(STORE / "profiles.json", [])
     players = m["players"]
     used = {p["id"] for p in players if p.get("id")}
-    colors = [k for k in colors if k not in [p["kit"] for p in players if p.get("id")]]
+    colors = [k for k in colors if k not in [shirt(p) for p in players if p.get("id")]]
     empty = [i for i, p in enumerate(players) if not p.get("id")]
     if len(colors) > len(empty):
         return
     for i in empty:
         kit = players[i]["kit"]
         if not kit:
-            reserved = {p["kit"] for p in players if p["kit"]}
+            reserved = {shirt(p) for p in players if shirt(p)}
             kit = next((k for k in colors if k not in reserved), "")
-        if not kit or kit not in colors or sum(p["kit"] == kit for p in players) > 1:
+        if not kit or kit not in colors or sum(shirt(p) == kit for p in players) > 1:
             continue
         colors.remove(kit)
         players[i]["kit"] = kit
@@ -370,6 +446,8 @@ def camera_event(m, e):
     if index is None:
         return  # An operator has already decided this shot.
     if e.get("entry"):
+        if e.get("unsure_yellow"):
+            calls[index]["unsure_yellow"] = e["unsure_yellow"]
         entries = calls[index].setdefault("pocket_entries", {})
         if e["pocket"]:
             entries[e["entry"]] = [e["pocket"], e["time"]]
@@ -686,6 +764,8 @@ def register(rows, allow_auto=False):
     for i, row in enumerate(rows):
         name = row.get("name", "").strip()[:60] or "Player " + str(i + 1)
         kit = row.get("kit", "").strip().lower()[:30]
+        seen = str(row.get("seen", "")).strip().lower()[:30]
+        seen = {"seen": seen} if seen else {}  # belongs to this match, not to the profile
         old = next((p for p in profiles if p["id"] == row.get("id")), None)
         if (
             allow_auto
@@ -702,7 +782,7 @@ def register(rows, allow_auto=False):
                 )
             )
         ):
-            players.append(dict(id="", kit=kit, name=name, identifier=""))
+            players.append(dict(id="", kit=kit, name=name, identifier="", **seen))
             continue
         if old is None:
             if row.get("id"):
@@ -726,7 +806,7 @@ def register(rows, allow_auto=False):
             ):
                 raise ValueError("Unknown portrait")
             old[k] = value
-        players.append(old.copy())
+        players.append(old | seen)
     save(STORE / "profiles.json", profiles)
     return players
 
@@ -910,6 +990,8 @@ def action():
                 call = forecast(m)[1][0]
                 if call["error"]:
                     raise ValueError(call["error"])
+                if call["asks"]:
+                    raise ValueError("Answer the camera's question first")
                 e = dict(p, reviewed=True, call=bare(p))
                 guess = guessed_foul(p, call["row"])
                 if guess and type(d.get("foul")) is not bool:
@@ -1012,6 +1094,7 @@ def action():
                         source="Manual review",
                         reviewed=True,
                         call=bare(p),
+                        edge_down=sorted(set(p.get("edge", [])) & set(e["pots"])),
                         pocket_entries={
                             k: v
                             for k, v in p.get("pocket_entries", {}).items()

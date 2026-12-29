@@ -10,13 +10,16 @@ import numpy as np
 from desk_config import DEFAULTS
 from scripts.arena_live import Camera, Clip, usable
 from scripts.fit_jerseys import KITS, MODEL, Jerseys, features
+from scripts.pace import Pace
 from scripts.player_tracks import PlayerTracks, overlap, suggest
 from scripts.pot_watch import PotWatch
 from scripts.rack_watch import RackWatch
 from scripts.shot_tracker import ShotTracker
 from scripts.view_check import ViewGate
 from scripts.view_check import view as camera_view
+from scripts.yellow_doubt import Doubt, resolve_by_ledger
 
+NUMBER = {"cue_ball": 0, **{f"{n}_ball": n for n in range(1, 10)}}
 YOLO = Detector = None  # loaded by networks(), only when a real source starts
 
 
@@ -241,6 +244,8 @@ def run(config, stop, publish, record, scan=False):
     gate = ViewGate()
     rack_watch = RackWatch()
     pot_watch = PotWatch()
+    doubt = Doubt()
+    pace = Pace()
     labels = config.get("labels", {})
     phase = config.get("phase", "playing")
     config["phase"] = phase
@@ -333,6 +338,8 @@ def run(config, stop, publish, record, scan=False):
             ready = True
             if switching:
                 counts[label] += 1
+                if gate.last != label:
+                    pace.cut()
                 reset, ready = gate.step(label, t)
                 if reset:
                     clip = None
@@ -393,10 +400,23 @@ def run(config, stop, publish, record, scan=False):
                     color,
                     2,
                 )
+            if not scan and label in (None, "top"):
+                was_slow = pace.slow
+                if pace.look(t) and not was_slow:  # what was seen of a running shot is not enough
+                    interrupted += int(bool(tracker.shot))
+                    tracker = new_tracker()
+                    trace = []
+                    clip = None
             if not scan and ready:
                 r = model.predict(frame, conf=tuning["confidence"])
+                unsure = getattr(r, "unsure", {})
                 dets = [
-                    dict(bbox=b, conf=c, **{"class": model.names[int(k)]})
+                    dict(
+                        bbox=b,
+                        conf=c,
+                        unsure=unsure.get(model.names[int(k)]),
+                        **{"class": model.names[int(k)]},
+                    )
                     for b, c, k in zip(
                         r.boxes.xyxyn.tolist(),
                         r.boxes.conf.tolist(),
@@ -440,12 +460,30 @@ def run(config, stop, publish, record, scan=False):
                         tracker = new_tracker()
                         history.clear()
                         trace = []
-                if phase == "playing":
+                remaining = config.get("remaining")
+                dets = resolve_by_ledger(
+                    dets, remaining, lambda d: tracker._inside_pocket(tracker._center(d["bbox"]))
+                )
+                was = doubt.reason
+                doubt.update(
+                    next(iter(unsure.values()), None),
+                    any(d["class"] in ("1_ball", "9_ball") for d in dets),
+                    bool(tracker.shot),
+                )
+                if was and not doubt.reason:
+                    tracker.forget("1_ball", "9_ball")  # their names were guesses until now
+                # With only one of them left on the table there is nothing to mix up.
+                mix_up = doubt.reason if remaining is None or {1, 9} <= set(remaining) else None
+                counts["yellow_doubt"] = mix_up
+                scoring = phase == "playing" and not pace.slow
+                if scoring:
                     seconds = t + config["start"]
-                    for n in pot_watch.update(dets, config.get("watched"), tracker, seconds):
+                    for n in pot_watch.update(
+                        dets, config.get("watched"), tracker, seconds, config.get("settled", ())
+                    ):
                         record(dict(seen_again=n, time=round(seconds, 2)))
-                dets = active_detections(tracker, dets, config.get("remaining"))
-                events = tracker.update(dets, t) if phase == "playing" else []
+                dets = active_detections(tracker, dets, remaining)
+                events = tracker.update(dets, t) if scoring else []
                 if tracker.shot:
                     trace.append((t, tracker._telemetry()))
                 if tracker.shot:
@@ -516,6 +554,7 @@ def run(config, stop, publish, record, scan=False):
                                 entry=event["ball"],
                                 pocket=event.get("pocket"),  # None: it rolled back out
                                 time=round(event["t"] + config["start"], 2),
+                                unsure_yellow=mix_up,
                             )
                         )
                     if event["type"] == "shot_end":
@@ -540,7 +579,11 @@ def run(config, stop, publish, record, scan=False):
                                     for name, (location, ts) in s["entries"].items()
                                 },
                                 scratch=s["scratch"],
-                                first=s["first_moved"] or None,
+                                edge=[NUMBER[n] for n in s["edge"]],  # down, or on the lip
+                                unsure_yellow=mix_up,
+                                first=None
+                                if mix_up and s["first_moved"] in (1, 9)
+                                else s["first_moved"] or None,
                                 estimated=bool(s["first_moved"]),
                                 rails=rail_hits(s, tracker.pockets, trace),
                                 seconds=s["time_before_s"],
@@ -573,7 +616,8 @@ def run(config, stop, publish, record, scan=False):
                         a, b, c, d = np.int32(np.array(obj["bbox"]) * [w, h, w, h])
                         ink = (236, 191, 60) if pocket else (111, 242, 153)
                         cv2.rectangle(main, (a, b), (c, d), ink, 2)
-                        text = obj["class"] + (
+                        name = "1 or 9?" if obj["unsure"] and mix_up else obj["class"]
+                        text = name + (
                             f" {obj['conf']:.0%}" if flags.get("confidence") else ""
                         )
                         cv2.putText(
@@ -603,6 +647,8 @@ def run(config, stop, publish, record, scan=False):
                 ready=ready,
                 fps=round(measured, 1),
                 target=fps,
+                slow=pace.slow,
+                looks=pace.rate and round(pace.rate, 1),
                 device="CPU" if device == "cpu" else "GPU " + str(device),
             )
             publish(

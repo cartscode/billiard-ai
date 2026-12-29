@@ -17,7 +17,8 @@ CFG = dict(
     settle_s=1.0,       # everything at rest this long ends the shot
     gone_s=0.7, gone_frames=5,   # both needed before a ball counts as gone
     pocket_radius=0.035,
-    drop_depth=0.65, drop_samples=8,  # mean squared depth in the mouth that counts as down
+    drop_depth=0.45, drop_samples=8,  # mean squared depth in the mouth that counts as down
+    edge_depth=1.0,                   # resting between the two: down or on the lip, cannot tell
     sure_depth=0.35,                  # one look this deep is enough
     exit_samples=3,                   # looks outside the mouth that cancel an entry
     rack_min_balls=7, rack_spread=0.12,
@@ -111,6 +112,12 @@ class ShotTracker:
         if events:
             self.save()
         return events
+
+    def forget(self, *names):
+        """Drop balls between shots. They are picked up again under the name the next look gives."""
+        for name in names:
+            self.tracks.pop(name, None)
+            self.rest.pop(name, None)
 
     def state(self):
         rack = {k: v for k, v in self.rack.items() if k != "clean_run"}
@@ -258,8 +265,9 @@ class ShotTracker:
     def _dropped(self, name, pos):
         """Pocket name once a ball is clearly down.
 
-        A ball hanging on the lip has its centre at the edge of the mouth, and box jitter
-        moves it in and out. Average a few looks, and ask for more depth than the edge.
+        Where a detector draws the mouth decides how deep a ball on the lip seems to be, and
+        that differs per model and picture size. Only a clearly deep ball is called down.
+        _on_edge reports the doubtful ones.
         A ball that drops out of sight is handled by _near_pocket when the shot ends.
         """
         depth, label = self._pocket_depth(pos)
@@ -267,6 +275,18 @@ class ShotTracker:
         recent.append(depth)
         settled = len(recent) == recent.maxlen and sum(recent) / len(recent) <= self.cfg["drop_depth"]
         return label if settled or depth <= self.cfg["sure_depth"] else None
+
+    def _on_edge(self, shot):
+        """Balls that rolled to the edge of a pocket in this shot and are still visible there."""
+        now, found = self._telemetry(), []
+        for name, depths in self.depths.items():
+            if name not in now or name in shot["entries"]:
+                continue
+            was = shot["before"].get(name)
+            if median(depths) <= self.cfg["edge_depth"] and not (
+                    was and math.dist(was, now[name]) <= 0.012):
+                found.append(name)
+        return sorted(found)
 
     def _capture_entries(self, t):
         events = []
@@ -343,6 +363,7 @@ class ShotTracker:
         st = self.stats[p]
         potted, scratch = [], False
 
+        shot["edge"] = self._on_edge(shot)
         entries = dict(shot["entries"])
         for name, tr in list(self.tracks.items()):
             if tr.missed:

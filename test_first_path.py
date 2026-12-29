@@ -79,6 +79,25 @@ def test_feed_trouble_loses_no_decision_and_replay_is_flagged(simulated):
     assert d.queue[0]["repeat"] == 1  # the same moment was already decided as shot 1
 
 
+def test_doubtful_scene_asks_instead_of_guessing(simulated):
+    d = Desk(simulated, break_start=False)
+    play(d, simulation.DOUBTFUL)
+    edge, yellow = d.queue
+    assert edge["row"]["balls"] == "" and [a["balls"] for a in edge["asks"]] == [[6]]
+    assert [a["balls"] for a in yellow["asks"]] == [[1, 9]]
+    assert d.state["metrics"]["yellow_doubt"] == "dim"
+    d.post("confirm", ok=False, id=edge["id"])
+    d.post("shot", resolve=edge["id"], kind="Legal", pots=[])
+    d.post("shot", resolve=yellow["id"], kind="Legal", pots=[9])
+    assert [r["balls"] for r in d.match["shots"]] == ["", "9"]
+
+
+def test_slow_scene_makes_no_camera_calls(simulated):
+    d = Desk(simulated, break_start=False)
+    play(d, simulation.SLOW)
+    assert d.queue == [] and d.state["metrics"]["slow"] is True
+
+
 # ---------------------------------------------------------------- isolation of simulated data
 
 
@@ -88,7 +107,7 @@ def test_simulated_sources_exist_only_in_simulation_mode(client, monkeypatch):  
     d.post("resume", ok=False, sources=[simulation.CLEAN])
     assert d.match["simulation"] is False
     monkeypatch.setattr(desk, "SIMULATION", True)
-    assert client.get("/api/videos").json == [simulation.CLEAN, simulation.DISPUTED, simulation.TROUBLE]
+    assert client.get("/api/videos").json == list(simulation.SCENES)
     d.post("resume", ok=False, sources=["0"], live=True)  # no real camera in simulation mode
 
 

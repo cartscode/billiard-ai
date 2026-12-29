@@ -132,7 +132,7 @@ async function openGuide(){
  bank.append(...keep)
  const playerRows=()=>[...$('roster').querySelectorAll('.person')].map(playerData)
  function playerSummary(players){
-   return players.map((p,i)=>'<div class="lineup">'+(p.photo?'<img class="portrait" src="/desk/photo/'+encodeURIComponent(p.photo)+'" alt="">':'<b>'+['A1','B1','A2','B2'][i]+'</b>')+'<div><strong>'+esc(p.name||'Name required')+'</strong><p>'+esc(['Team '+'AB'[i%2],p.id||'New profile',p.kit,p.identifier,p.team,p.nationality].filter(Boolean).join(' · '))+'</p></div></div>').join('')
+   return players.map((p,i)=>'<div class="lineup">'+(p.photo?'<img class="portrait" src="/desk/photo/'+encodeURIComponent(p.photo)+'" alt="">':'<b>'+['A1','B1','A2','B2'][i]+'</b>')+'<div><strong>'+esc(p.name||'Name required')+'</strong><p>'+esc(['Team '+'AB'[i%2],p.id||'New profile',p.kit,p.seen?'camera sees '+p.seen:'',p.identifier,p.team,p.nationality].filter(Boolean).join(' · '))+'</p></div></div>').join('')
  }
  function checkRoster(){
   const rows=playerRows(),ids=rows.map(p=>p.id).filter(Boolean)
@@ -336,7 +336,7 @@ async function openGuide(){
    if(!s.running&&s.status?.startsWith('Capture error'))diagSource=''
    const check=s.running&&diagSource?v:lastCheck
    $('checkStatus').textContent=s.status+' · '+(check?.view||'Waiting for the angle check')
-   $('checkCounts').textContent=check?[check.frames+' frames',check.top+' overhead',check.side+' side',check.unknown+' unclear',check.six_pockets+' with six pockets',check.cue+' with cue ball',(check.balls||0)+' numbered balls in latest analysis'].join('  /  '):'Test the selected source to measure coverage. The test does not score shots.'
+   $('checkCounts').textContent=check?[check.frames+' frames',check.top+' overhead',check.side+' side',check.unknown+' unclear',check.six_pockets+' with six pockets',check.cue+' with cue ball',(check.balls||0)+' numbered balls in latest analysis',check.looks?check.looks+' looks a second'+(check.slow?'. Too slow for camera calls, which need 5':''):'',check.yellow_doubt?LIGHT[check.yellow_doubt]+' to tell the 1 from the 9':''].filter(Boolean).join('  /  '):'Test the selected source to measure coverage. The test does not score shots.'
    $('probe').disabled=s.running||manual()
    $('endProbe').hidden=!s.running||!diagSource
    $('sampleFrame').hidden=!check
@@ -347,7 +347,7 @@ async function openGuide(){
    $('usePockets').disabled=!candidate
    $('calMessage').textContent=points&&calSource===sourceId()?'Using saved pocket locations.':candidate?'Six stable pockets detected.':'Automatic calibration. For a fixed map, run the check on a clear overhead view.'
    $('diagram').innerHTML='<svg viewBox="0 0 400 225"><rect x="8" y="8" width="384" height="209" rx="12" fill="#11473f" stroke="#537574" stroke-width="6"/>'+(candidate||points||[]).map(([x,y])=>'<circle cx="'+(x*400)+'" cy="'+(y*400)+'" r="8" fill="#061619" stroke="#63ffdb" stroke-width="2"/>').join('')+'</svg>'
-   $('monitor').textContent=[s.status,v?.device||'Local inference',v?v.fps+' / '+v.target+' FPS':'FPS pending',v?.view||'',s.running?(v?.ready?'Ball tracking enabled':'Ball tracking paused'):'Feed inactive',v?'Pockets '+(v.pockets||0)+'/6':'',v?'Numbered balls '+(v.balls||0):''].filter(Boolean).join('    /    ')
+   $('monitor').textContent=[s.status,v?.device||'Local inference',v?v.fps+' / '+v.target+' FPS':'FPS pending',v?.view||'',s.running?(v?.slow?'Camera calls paused, too slow':v?.ready?'Ball tracking enabled':'Ball tracking paused'):'Feed inactive',v?'Pockets '+(v.pockets||0)+'/6':'',v?'Numbered balls '+(v.balls||0):''].filter(Boolean).join('    /    ')
    if(page==='history'&&lastHistory!==JSON.stringify(s.history)){lastHistory=JSON.stringify(s.history);reports(s)}
    if(page==='setup'&&$('tool').contains(note)&&!s.running){show('setup');return}
    if(page==='setup'){

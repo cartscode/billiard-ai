@@ -278,14 +278,34 @@ setInterval(()=>{
 $('autoAssign').checked=localStorage.getItem('autoAssign')!=='off'
 $('autoAssign').onchange=()=>{localStorage.setItem('autoAssign',$('autoAssign').checked?'on':'off')}
 function roster(){
- $('roster').innerHTML=Array.from({length:$('format').selectedIndex?4:2},(_,i)=>'<div class="person"><div class="row"><strong>'+['A1','B1','A2','B2'][i]+'</strong><select aria-label="Profile '+i+'" class="grow profile" onchange="fill('+i+')">'+opt('','New profile')+profiles.map(p=>opt(p.id,p.name+' · '+p.id)).join('')+'</select><img class="photo" alt="Jersey" hidden></div><input aria-label="Player '+(i+1)+' name" placeholder="Player '+(i+1)+' name" class="top name"><div class="two top"><input aria-label="Jersey color '+i+'" class="kit" list="detected" placeholder="Jersey color" value=""><input aria-label="Identifier '+i+'" class="identifier" placeholder="Number / logo"></div><div class="row top"><img class="portrait" alt="Player portrait" hidden><label class="grow">Upload photo<input type="file" accept="image/jpeg,image/png,image/webp" onchange="uploadPhoto(this)"></label></div><input type="hidden" class="photoID"><details><summary>Player info</summary><input aria-label="Nickname" placeholder="Nickname" class="nickname top"><div class="two top"><input aria-label="Team" placeholder="Team" class="team"><input aria-label="Nationality" placeholder="Nationality" class="nationality"></div></details><div class="row top"><button onclick="saveProfile(this)">Save profile</button><small class="saved"></small></div></div>').join('')
+ $('roster').innerHTML=Array.from({length:$('format').selectedIndex?4:2},(_,i)=>'<div class="person"><div class="row"><strong>'+['A1','B1','A2','B2'][i]+'</strong><select aria-label="Profile '+i+'" class="grow profile" onchange="fill('+i+')">'+opt('','New profile')+profiles.map(p=>opt(p.id,p.name+' · '+p.id)).join('')+'</select><img class="photo" alt="Jersey" hidden></div><input aria-label="Player '+(i+1)+' name" placeholder="Player '+(i+1)+' name" class="top name"><div class="two top"><input aria-label="Jersey color '+i+'" class="kit" list="detected" placeholder="Jersey color" value=""><input aria-label="Identifier '+i+'" class="identifier" placeholder="Number / logo"></div><div class="shirtCheck top" hidden><label>Camera sees this shirt as<select class="seen" onchange="matchShirts(this)"></select></label><p></p></div><div class="row top"><img class="portrait" alt="Player portrait" hidden><label class="grow">Upload photo<input type="file" accept="image/jpeg,image/png,image/webp" onchange="uploadPhoto(this)"></label></div><input type="hidden" class="photoID"><details><summary>Player info</summary><input aria-label="Nickname" placeholder="Nickname" class="nickname top"><div class="two top"><input aria-label="Team" placeholder="Team" class="team"><input aria-label="Nationality" placeholder="Nationality" class="nationality"></div></details><div class="row top"><button onclick="saveProfile(this)">Save profile</button><small class="saved"></small></div></div>').join('')
+}
+// The camera names colours its own way. Tie each shirt to the colour it was actually seen as.
+function matchShirts(changed){
+ const seen=[...$('detected').options].map(o=>o.value).filter(k=>!['unknown','other'].includes(k))
+ const people=[...document.querySelectorAll('.person')].map(el=>({el,kit:el.querySelector('.kit').value.trim().toLowerCase(),pick:el.querySelector('.seen')}))
+ for(const p of people){
+  const was=p.pick.value
+  p.pick.innerHTML=opt('',p.kit?'Same as the shirt color':'Not chosen')+seen.map(k=>opt(k,k)).join('')
+  p.pick.value=seen.includes(was)&&was!==p.kit?was:''
+ }
+ const color=p=>p.pick.value||(seen.includes(p.kit)?p.kit:''),lost=people.filter(p=>p.kit&&!color(p)),free=seen.filter(k=>!people.some(p=>color(p)===k))
+ // One shirt and one colour left over: suggest the pair. The picture lets the operator check it.
+ const hint=!changed&&lost.length===1&&free.length===1&&people.every(p=>p.kit)
+ if(hint)lost[0].pick.value=free[0]
+ for(const p of people){
+  const box=p.el.querySelector('.shirtCheck'),ok=!!color(p)
+  box.hidden=!seen.length||!p.kit||seen.includes(p.kit)&&!p.pick.value
+  box.querySelector('p').textContent=!ok?'The camera did not see '+p.kit+'. Choose the color it sees, or this player follows turn order.':hint&&p===lost[0]?'Suggested because it is the only color left. Check the picture.':''
+  previewKit(p.el)
+ }
 }
 function previewKit(el){
- let k=el.querySelector('.kit').value.toLowerCase(),img=el.querySelector('img');img.hidden=![...$('detected').options].some(o=>o.value===k)
+ let k=el.querySelector('.seen').value||el.querySelector('.kit').value.toLowerCase(),img=el.querySelector('img');img.hidden=![...$('detected').options].some(o=>o.value===k)
  if(!img.hidden)img.src='/desk/image/'+k+'?t='+Date.now()
 }
-$('roster').addEventListener('input',e=>{if(e.target.classList.contains('kit'))previewKit(e.target.closest('.person'))})
-function fill(i){let el=document.querySelectorAll('.person')[i],p=profiles.find(p=>p.id===el.querySelector('select').value);for(let k of ['name','kit','identifier','nickname','team','nationality'])el.querySelector('.'+k).value=p?.[k]||'';portrait(el,p?.photo||'');el.querySelector('.saved').textContent=p?.id||'';previewKit(el)}
+$('roster').addEventListener('input',e=>{if(e.target.classList.contains('kit'))matchShirts()})
+function fill(i){let el=document.querySelectorAll('.person')[i],p=profiles.find(p=>p.id===el.querySelector('select').value);for(let k of ['name','kit','identifier','nickname','team','nationality'])el.querySelector('.'+k).value=p?.[k]||'';portrait(el,p?.photo||'');el.querySelector('.saved').textContent=p?.id||'';matchShirts()}
 function error(msg){$('error').hidden=false;$('error').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('error').hidden=true,6000)}
 async function readJSON(response){
  const path=new URL(response.url,location.href).pathname
@@ -321,8 +341,8 @@ function reviewPlayers(data){
  let ids=players.map(p=>p.id).filter(Boolean)
  if(new Set(ids).size!==ids.length)return error('Each player needs a different profile.')
  pendingMatch=data
- $('reviewPlayers').innerHTML=players.map((p,i)=>'<div class="person row">'+(p.photo?'<img class="portrait" alt="Profile" src="/desk/photo/'+encodeURIComponent(p.photo)+'">':'')+'<div class="grow"><small>'+['A1','B1','A2','B2'][i]+' · '+esc(p.id||'New player')+'</small><h2>'+esc(p.name)+'</h2><p>'+esc([p.nickname,p.kit||'No jersey',p.identifier,p.team,p.nationality].filter(Boolean).join(' · '))+'</p></div></div>').join('')
- const kits=players.map(p=>p.kit.toLowerCase().trim()).filter(Boolean)
+ $('reviewPlayers').innerHTML=players.map((p,i)=>'<div class="person row">'+(p.photo?'<img class="portrait" alt="Profile" src="/desk/photo/'+encodeURIComponent(p.photo)+'">':'')+'<div class="grow"><small>'+['A1','B1','A2','B2'][i]+' · '+esc(p.id||'New player')+'</small><h2>'+esc(p.name)+'</h2><p>'+esc([p.nickname,p.kit||'No jersey',p.seen?'camera sees '+p.seen:'',p.identifier,p.team,p.nationality].filter(Boolean).join(' · '))+'</p></div></div>').join('')
+ const kits=players.map(p=>p.seen||p.kit.toLowerCase().trim()).filter(Boolean)
  $('lockNote').textContent=(new Set(kits).size<players.length?'Missing or shared jerseys require turn order. ':'')+(data.arm?'After locking, wait for the triangle to lift.':'Scoring begins after confirmation.')
  $('lockDialog').showModal()
 }
@@ -406,7 +426,7 @@ async function refresh(){
  }
  })
  }
- document.querySelectorAll('.person').forEach(el=>{let k=el.querySelector('.kit').value.toLowerCase(),img=el.querySelector('img');img.hidden=!s.kits.includes(k);if(!img.hidden)img.src='/desk/image/'+k+'?t='+Date.now()})
+ document.querySelectorAll('.person').forEach(el=>{let k=el.querySelector('.seen').value||el.querySelector('.kit').value.toLowerCase(),img=el.querySelector('img');img.hidden=!s.kits.includes(k);if(!img.hidden)img.src='/desk/image/'+k+'?t='+Date.now()})
  $('scantext').textContent=s.kits.length?'Seen · '+s.kits.join(' / '):s.running?'Looking for visible jerseys…':'No matching jerseys. Try another time or register manually.'
  if(!s.running&&scanning){
  if(s.kits.length>document.querySelectorAll('.person').length)$('scantext').textContent='Choose each player’s jersey color from the list. Seen · '+s.kits.join(' / ')
@@ -422,6 +442,7 @@ async function refresh(){
    $('scantext').textContent=(s.kits.length?'Check the detected jerseys. ':'No clear jerseys. Select profiles manually. ')+'Verify every name and choose Review players.'
  }else $('scantext').textContent=s.status+' · Retry detection or turn off automatic assignment.'
  scanning=false
+ matchShirts()
  }
  }
  deskState=s;deskGuide?.update(s);match=s.match;let sig=JSON.stringify(match)+id;if(match&&sig!==prev){render(match,!!id);prev=sig}
@@ -443,7 +464,7 @@ function openingUI(){
 }
 function playerData(el){
  let p={id:el.querySelector('.profile').value,photo:el.querySelector('.photoID').value}
- for(let k of ['name','kit','identifier','nickname','team','nationality'])p[k]=el.querySelector('.'+k).value
+ for(let k of ['name','kit','seen','identifier','nickname','team','nationality'])p[k]=el.querySelector('.'+k).value
  return p
 }
 function portrait(el,id){

@@ -1,0 +1,24 @@
+9ball-full60.pt       dual   194579: no pot (depth 0.73, shots 1) | 196735: no pot (depth 0.80, shots 1)
+9ball-full60.pt       640    194579: no pot (depth not found, shots 1) | 196735: no pot (depth 0.59, shots 1)
+9ball-full60.pt       960    194579: no pot (depth 0.73, shots 1) | 196735: no pot (depth 0.80, shots 1)
+9ball-full60.pt       1280   194579: no pot (depth 1.04, shots 1) | 196735: no pot (depth 1.00, shots 1)
+9ball-reviewed.pt     dual   194579: no pot (depth 0.58, shots 1) | 196735: no pot (depth 0.62, shots 1)
+9ball-reviewed.pt     640    194579: no pot (depth not found, shots 1) | 196735: no pot (depth not found, shots 1)
+9ball-reviewed.pt     960    194579: no pot (depth 0.58, shots 1) | 196735: no pot (depth 0.59, shots 1)
+9ball-reviewed.pt     1280   194579: no pot (depth 1.12, shots 1) | 196735: no pot (depth 0.69, shots 1)
+9ball-racks.pt        dual   194579: no pot (depth 0.55, shots 1) | 196735: no pot (depth 0.63, shots 1)
+9ball-racks.pt        640    194579: no pot (depth not found, shots 1) | 196735: no pot (depth not found, shots 1)
+9ball-racks.pt        960    194579: no pot (depth 0.55, shots 1) | 196735: no pot (depth 0.60, shots 1)
+9ball-racks.pt        1280   194579: no pot (depth 0.97, shots 1) | 196735: no pot (depth 0.86, shots 1)
+normal 9-ball: 46 in play | named right, sure 46 | will ask 0 | WRONG WITHOUT WARNING 0 | not seen 0 | stills with a doubt 0/47
+normal 1-ball: 23 in play | named right, sure 23 | will ask 0 | WRONG WITHOUT WARNING 0 | not seen 0 | stills with a doubt 0/47
+60%    9-ball: 46 in play | named right, sure 0 | will ask 46 | WRONG WITHOUT WARNING 0 | not seen 0 | stills with a doubt 46/47
+60%    1-ball: 23 in play | named right, sure 0 | will ask 22 | WRONG WITHOUT WARNING 0 | not seen 1 | stills with a doubt 46/47
+80%    9-ball: 46 in play | named right, sure 46 | will ask 0 | WRONG WITHOUT WARNING 0 | not seen 0 | stills with a doubt 0/47
+80%    1-ball: 23 in play | named right, sure 22 | will ask 0 | WRONG WITHOUT WARNING 0 | not seen 1 | stills with a doubt 0/47
+40%    9-ball: 46 in play | named right, sure 0 | will ask 46 | WRONG WITHOUT WARNING 0 | not seen 0 | stills with a doubt 46/47
+40%    1-ball: 23 in play | named right, sure 0 | will ask 22 | WRONG WITHOUT WARNING 0 | not seen 1 | stills with a doubt 46/47
+warm   9-ball: 46 in play | named right, sure 0 | will ask 46 | WRONG WITHOUT WARNING 0 | not seen 0 | stills with a doubt 46/47
+warm   1-ball: 23 in play | named right, sure 0 | will ask 19 | WRONG WITHOUT WARNING 0 | not seen 4 | stills with a doubt 46/47
+70%    9-ball: 46 in play | named right, sure 8 | will ask 38 | WRONG WITHOUT WARNING 0 | not seen 0 | stills with a doubt 39/47
+70%    1-ball: 23 in play | named right, sure 1 | will ask 21 | WRONG WITHOUT WARNING 0 | not seen 1 | stills with a doubt 39/47

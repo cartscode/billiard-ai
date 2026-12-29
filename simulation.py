@@ -13,6 +13,8 @@ import numpy as np
 CLEAN = "SIMULATED 1 - break and a clean 9"
 DISPUTED = "SIMULATED 2 - disputed shots"
 TROUBLE = "SIMULATED 3 - camera cut, replay and unplugged feed"
+DOUBTFUL = "SIMULATED 4 - dim light and a ball on the edge"
+SLOW = "SIMULATED 5 - computer too slow"
 
 NAMES = [f"{n}_ball" for n in range(1, 10)] + ["cue_ball", "pocket"]
 POCKETS = [(x, y) for y in (0.2, 0.8) for x in (0.18, 0.5, 0.82)]
@@ -28,9 +30,11 @@ SPREAD = {1: (0.35, 0.3), 2: (0.6, 0.35), 3: (0.3, 0.65), 4: (0.42, 0.42), 5: (0
 class Scene:
     """Ball paths. Each move is (ball, start, end, target); target None takes the ball away."""
 
-    def __init__(self, balls, moves, length, side=(), replay=(), broken=False):
+    def __init__(self, balls, moves, length, side=(), replay=(), broken=False,
+                 dim=False, fps=30):
         self.balls, self.moves, self.length = {0: (0.3, 0.5), **balls}, moves, length
         self.side, self.replay, self.broken = side, replay, broken
+        self.dim, self.fps = dim, fps
 
     def view(self, t):
         return "side" if any(a <= t < b for a, b in self.side) else "top"
@@ -92,18 +96,32 @@ _trouble = Scene(
     replay=[(11, 17, 1)],
     broken=True,
 )
-SCENES = {CLEAN: _clean, DISPUTED: _disputed, TROUBLE: _trouble}
+_doubtful = Scene(
+    SPREAD,
+    [  # the 6 stops where the camera cannot tell the lip from the drop
+        (0, 2, 2.8, (0.36, 0.32)), (0, 2.8, 3.2, (0.42, 0.36)), (1, 2.8, 3.6, (0.5, 0.45)),
+        (6, 3.2, 4.4, (0.19, 0.7823)),
+        # then a yellow ball drops, and it is too dark to say which one
+        (0, 9, 9.6, (0.49, 0.44)), (0, 9.6, 10, (0.45, 0.5)), (1, 9.6, 10.2, (0.6, 0.6)),
+        (9, 10.2, 10.9, POCKETS[5]), (9, 11.1, 11.1, None),
+    ],
+    15,
+    dim=True,
+)
+# The clean rack again, four seconds later, at three pictures a second.
+_slow = Scene(RACK, [(n, a + 4, b + 4, to) for n, a, b, to in _clean.moves], 20, fps=3)
+SCENES = {CLEAN: _clean, DISPUTED: _disputed, TROUBLE: _trouble, DOUBTFUL: _doubtful, SLOW: _slow}
 
 
 class Source:
     """Stands in for both a video file and the ball detector, so the two always agree."""
 
-    fps = 30
     device = "cpu"
     names = dict(enumerate(NAMES))
 
     def __init__(self, name, start=0):
         self.scene, self.start, self.now = SCENES[name], start, start
+        self.fps = self.scene.fps
         self.rng = random.Random(name)
 
     def sample(self, t):
@@ -126,6 +144,7 @@ class Source:
         a = np.array(rows, float)
         box = np.column_stack((a[:, 1:3] - a[:, 3:5] / 2, a[:, 1:3] + a[:, 3:5] / 2))
         return types.SimpleNamespace(
+            unsure={"1_ball": "dim", "9_ball": "dim"} if self.scene.dim else {},
             boxes=types.SimpleNamespace(xyxyn=box, conf=np.full(len(a), 0.9), cls=a[:, 0].astype(int))
         )
 
@@ -149,5 +168,7 @@ class Source:
                 cv2.circle(frame, spot, 15, (245, 245, 245), 4, cv2.LINE_AA)
             if ball:
                 cv2.putText(frame, str(ball), (spot[0] - 8, spot[1] + 8), 0, 0.75, (255, 255, 255), 2, cv2.LINE_AA)
+        if self.scene.dim:
+            frame = (frame * 0.6).astype(np.uint8)
         put("SIMULATED - not a real match", 560, 120)
         return frame

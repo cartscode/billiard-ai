@@ -61,7 +61,7 @@ def test_hanging_ball_is_never_potted(depth, jitter):
         assert not [e for e in events if e["type"] in ("pot", "pocket_entry")], (depth, jitter, seed)
 
 
-@pytest.mark.parametrize("depth", [0.05, 0.3, 0.6])
+@pytest.mark.parametrize("depth", [0.05, 0.3, 0.4])
 def test_ball_resting_in_the_pocket_is_potted_while_still_visible(depth):
     def ball(i):
         return (0.7, 0.65) if i < 14 else on_lip(depth)
@@ -69,6 +69,34 @@ def test_ball_resting_in_the_pocket_is_potted_while_still_visible(depth):
     for seed in range(25):
         _, events = play(ball, jitter=1.5, seed=seed)
         assert potted(events) == [9], (depth, seed)
+
+
+# Real detections put a ball on the lip at 0.55-1.04 and a potted ball at 0.08-0.95, depending on
+# the model and picture size. In that overlap the picture cannot tell them apart.
+@pytest.mark.parametrize("depth", [0.55, 0.63, 0.73, 0.8, 0.95])
+def test_ball_that_stops_on_the_edge_is_a_question_and_not_a_pot(depth):
+    for seed in range(25):
+        t, events = play(lambda i: (0.7, 0.65) if i < 14 else on_lip(depth), jitter=0.3, seed=seed)
+        assert not [e for e in events if e["type"] in ("pot", "pocket_entry")], (depth, seed)
+        assert t.shots[-1]["edge"] == ["9_ball"], (depth, seed)
+
+
+@pytest.mark.parametrize("depth", [0.55, 0.63, 0.73, 0.8, 0.95])
+def test_ball_that_was_already_on_the_edge_is_not_asked_about_again(depth):
+    for seed in range(25):
+        t, events = play(lambda i: on_lip(depth), jitter=0.3, seed=seed)
+        assert not [e for e in events if e["type"] in ("pot", "pocket_entry")], (depth, seed)
+        assert t.shots[-1]["edge"] == [], (depth, seed)
+
+
+def test_cue_ball_that_stops_on_the_edge_is_a_question_and_not_a_scratch():
+    t, events = tracker(), []
+    for i in range(60):
+        x, y = line((0.6, 0.5), on_lip(0.7), i, 10, 20)
+        dets = [box("pocket", a, b, 0.035, 0.062) for a, b in POCKETS]
+        events += t.update(dets + [box("cue_ball", x, y), box("5_ball", 0.3, 0.5)], i / 10)
+    assert not [e for e in events if e["type"] == "scratch"]
+    assert t.shots[-1]["edge"] == ["cue_ball"]
 
 
 def test_ball_that_drops_out_of_sight_is_potted():

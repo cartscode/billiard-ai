@@ -214,7 +214,11 @@ async function openGuide(){
      }else coach()
    }
    if(name==='players'){library.open=true;$('tool').append(directory,library)}
-   if(name==='models'){training.open=true;$('tool').append(training,tuning)}
+   if(name==='models'){
+   training.open=true
+   $('tool').insertAdjacentHTML('beforeend','<div class="readout"><b>SBA v1.1 · Singles replay</b><p>Review ball detection and event proposals before dataset export. The stance trainer below uses its separate legacy split.</p><a class="panelLink" href="/sba/" target="_blank" rel="noopener">Open SBA review</a></div>')
+   $('tool').append(training,tuning)
+ }
    if(name==='camera')$('tool').append(diagnostics,calibration)
    if(name==='cast'){visual.open=true;$('tool').append(graphics,visual);designPreview()}
    if(name==='history'){$('tool').append(historyPage);reports(deskState)}

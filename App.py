@@ -7,11 +7,13 @@ from pathlib import Path
 from flask import Flask, jsonify, request, send_file, send_from_directory
 from ai_stats import bp as ai_stats_bp
 from matchdesk import bp as desk_bp
+from sba_review import bp as sba_bp
 
 ROOT = Path(__file__).resolve().parent
 app = Flask(__name__)
 app.register_blueprint(ai_stats_bp)
 app.register_blueprint(desk_bp)
+app.register_blueprint(sba_bp)
 tracker = None   # the running run_tracker.py process
 
 

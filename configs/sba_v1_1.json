@@ -1,0 +1,122 @@
+{
+  "version": "SBA-1.1-TBD",
+  "status": "UNAPPROVED",
+  "source": null,
+  "effective_date": null,
+  "format": "singles",
+  "cameras": [
+    "overhead"
+  ],
+  "reviewer": "developer",
+  "unknown_action": "NEEDS_REFEREE_REVIEW",
+  "rules": {
+    "RACK_START": "TBD",
+    "LEGAL_BREAK": "TBD",
+    "ILLEGAL_BREAK": "TBD",
+    "GOLDEN_BREAK": "TBD",
+    "FOUL": "TBD",
+    "BALL_IN_HAND": "TBD",
+    "NINE_BALL_RESPOT": "TBD",
+    "TURN_OWNERSHIP": "TBD",
+    "RACK_WIN": "TBD",
+    "SAFETY": "TBD",
+    "PUSH_OUT": "TBD",
+    "NO_BALL_CONTACT": "TBD",
+    "SHOT_CLOCK_EXPIRED": "TBD",
+    "THREE_CONSECUTIVE_FOULS": "TBD"
+  },
+  "labels": {
+    "rack": [
+      "RACK_SETUP",
+      "TRIANGLE_PRESENT",
+      "TRIANGLE_LIFTED",
+      "RACK_START",
+      "BREAK_IN_PROGRESS",
+      "RACK_RESET",
+      "RACK_COMPLETED"
+    ],
+    "player": [
+      "PLAYER_1",
+      "PLAYER_2",
+      "PLAYER_UNKNOWN",
+      "PLAYER_1_SHOOTING",
+      "PLAYER_2_SHOOTING",
+      "PLAYER_SWITCH"
+    ],
+    "objects": [
+      "CUE_BALL",
+      "BALL_1",
+      "BALL_2",
+      "BALL_3",
+      "BALL_4",
+      "BALL_5",
+      "BALL_6",
+      "BALL_7",
+      "BALL_8",
+      "BALL_9",
+      "REFEREE",
+      "TRIANGLE",
+      "TABLE_BOUNDARY",
+      "POCKET"
+    ],
+    "state": [
+      "ON_TABLE",
+      "MOVING",
+      "STATIONARY",
+      "OCCLUDED",
+      "POCKETED",
+      "OFF_TABLE",
+      "UNKNOWN"
+    ],
+    "shot": [
+      "SHOT_CANDIDATE",
+      "CUE_STRIKE_CANDIDATE",
+      "CUE_BALL_MOVING",
+      "BALL_COLLISION",
+      "RAIL_CONTACT",
+      "SHOT_SETTLED"
+    ],
+    "pocket": [
+      "OBJECT_BALL_POCKETED",
+      "CUE_BALL_SCRATCH",
+      "NINE_BALL_POCKETED",
+      "MULTIPLE_BALLS_POCKETED"
+    ],
+    "foul": [
+      "WRONG_BALL_FIRST_CANDIDATE",
+      "NO_RAIL_CANDIDATE",
+      "BALL_OFF_TABLE",
+      "DOUBLE_HIT_CANDIDATE",
+      "PUSH_SHOT_CANDIDATE",
+      "TOUCHED_BALL_CANDIDATE",
+      "OUT_OF_TURN_CANDIDATE"
+    ],
+    "additional": [
+      "PUSH_OUT",
+      "NO_BALL_CONTACT_CANDIDATE",
+      "SHOT_CLOCK_EXPIRED",
+      "THREE_CONSECUTIVE_FOULS"
+    ],
+    "ruling": [
+      "FOUL_CONFIRMED",
+      "FOUL_REJECTED",
+      "BALL_IN_HAND_AWARDED",
+      "NINE_BALL_RESPOT",
+      "TURN_CONTINUES",
+      "TURN_SWITCHED"
+    ],
+    "break": [
+      "BREAK_SHOT",
+      "LEGAL_BREAK",
+      "ILLEGAL_BREAK",
+      "GOLDEN_BREAK_CANDIDATE",
+      "GOLDEN_BREAK_CONFIRMED"
+    ],
+    "safety": [
+      "LEGAL_SHOT_NO_POCKET",
+      "DEFENSIVE_SHOT_CANDIDATE",
+      "SAFETY_CONFIRMED",
+      "SHOT_TYPE_UNKNOWN"
+    ]
+  }
+}

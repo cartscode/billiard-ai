@@ -76,15 +76,27 @@ def loop(monkeypatch):
                 pass
 
         monkeypatch.setattr(arena_capture, "Detector", Table)
-        monkeypatch.setattr(arena_capture, "YOLO", lambda *a: None)
+        play.networks = []
+        monkeypatch.setattr(arena_capture, "YOLO", play.networks.append)
         monkeypatch.setattr(arena_capture, "Jerseys", lambda *a: None)
         Film.fps = fps
         monkeypatch.setattr(arena_capture, "Clip", Film)
-        monkeypatch.setattr(arena_capture, "classify", lambda *a: ([], None))
+        play.classified = False
+
+        def classify(*a):
+            play.classified = True
+            return [], None
+
+        monkeypatch.setattr(arena_capture, "classify", classify)
         config = dict(live=False, sources=["film"], start=0, phase="playing",
                       settings=DEFAULTS | (settings or {}), **config)
-        with pytest.raises(EOFError):
-            arena_capture.run(config, NoWait(), lambda *a, **k: None, events.append)
+        run = lambda: arena_capture.run(config, NoWait(), lambda *a, **k: None, events.append)
+        if config.get("diagnostic"):  # ends by itself before the film does
+            run()
+        else:
+            with pytest.raises(EOFError):
+                run()
+        play.config = config
         play.metrics = config["metrics"]
         return events, asked
 

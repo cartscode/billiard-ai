@@ -175,6 +175,8 @@ def test_cloud_requires_configuration(client, monkeypatch):
 def test_assignment_control_and_camera_review(client, monkeypatch):
     monkeypatch.setattr(desk, "view_id", lambda: "demo")
     monkeypatch.setattr(desk, "capture", lambda *args: None)
+    monkeypatch.setattr(desk, "setup_check", dict(  # a live source needs a passed check first
+        level="green", live=True, sources=["vdo"], settings=desk.performance(desk.DEFAULTS)))
 
     def action(op, **data):
         return client.post("/desk/action", json={"op": op, **data})

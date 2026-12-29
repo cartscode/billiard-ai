@@ -18,7 +18,9 @@
 - [ ] Analysis stays above 5 frames per second. Below that the desk pauses camera calls. Score by hand
 - [ ] Repeat in the dimmest light used on a match night. Note how often the desk asks "1 or 9?"
 - [ ] Time from ball drop to call on screen
-- [ ] Unplug and reconnect each camera
+- [ ] **Find cameras** shows every camera while OBS is running, and the stream does not drop
+- [ ] The setup check is green or amber, and its picture size and speed match the camera's own settings
+- [ ] Unplug and reconnect each camera. **Change source** gets the match going again
 - [ ] Compare every camera call with a person's score sheet. Count wrong, missed and extra calls
 - [ ] House rules signed off by the person responsible
 - [ ] Broadcast page looks right inside OBS

@@ -21,7 +21,7 @@ const LIGHT={dim:'The light is too dim',bright:'The light is too bright',colour:
 function cameraNotices(s){
  const v=s.running&&s.metrics
  if(!v)return []
- return [v.slow&&'<b>Camera calls are paused.</b> This computer looks at the table fewer than 5 times a second, so it would miss shots. Score by hand. Closing other programs may help. For the next match, choose a smaller inference size.',
+ return [v.slow&&'<b>Camera calls are paused.</b> This computer looks at the table fewer than 5 times a second, so it would miss shots. Score by hand. Closing other programs may help. Or press <b>Change source</b> to check a lighter setting.',
   !v.slow&&v.yellow_doubt&&'<b>'+LIGHT[v.yellow_doubt]+' to tell the 1 from the 9.</b> The camera will ask you when one of them is potted.'].filter(Boolean)
 }
 function renderCalls(s,archive){

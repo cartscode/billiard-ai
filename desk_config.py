@@ -21,6 +21,7 @@ CHOICES = {
     "fps": (10, [5, 10, 15, 20, 30, 60], "Target detection FPS"),
     "device": ("auto", ["auto", "cpu", "cuda"], "Compute device"),
     "size": ("dual", ["dual", "640", "960", "1280"], "Inference size"),
+    "people": ("on", ["on", "off"], "Player detection during play"),
     "angles": ("auto", ["auto", "switched", "fixed"], "Camera angle handling"),
     "model": (
         "9ball-full60.pt",
@@ -31,6 +32,21 @@ CHOICES = {
     "accent": ("teal", ["teal", "blue", "gold"], "Broadcast accent"),
 }
 DEFAULTS = {k: spec[0] for k, spec in {**NUMBERS, **CHOICES}.items()}
+
+# From heaviest to lightest. The speeds and accuracy behind the notes are in docs/step3/README.md.
+PRESETS = [
+    dict(name="Best", settings=dict(size="dual", people="on"),
+         note="Needs a graphics card. Looks at every picture twice."),
+    dict(name="Balanced", settings=dict(size="1280", people="on"),
+         note="For a small graphics card."),
+    dict(name="Light", settings=dict(size="960", people="off"),
+         note="No graphics card needed. Does not look at players, so shooters follow turn order."),
+]
+
+
+def preset(chosen):
+    """The name of the preset these settings match, or None."""
+    return next((p["name"] for p in PRESETS if p["settings"].items() <= chosen.items()), None)
 
 
 def settings(raw):

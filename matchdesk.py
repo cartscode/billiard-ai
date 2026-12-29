@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from flask import Blueprint, Response, abort, jsonify, request, send_file
 
-from desk_config import NUMBERS, CHOICES, DEFAULTS, settings
+from desk_config import NUMBERS, CHOICES, DEFAULTS, PRESETS, settings
 from referee import FOULS, score
 import simulation
 
@@ -27,6 +27,9 @@ lock = threading.RLock()
 # Fouls the camera can only guess from first movement and rail evidence.
 GUESSED = ("Wrong first ball", "No rail", "Illegal break", "No contact")
 RERACK_S = 10  # after a rack ends, its last balls may be back on the table this soon
+setup_check = None  # the last finished check: what was checked, with which settings, and the result
+found = {"busy": False, "live": False, "items": []}  # sources to choose from
+pictures = {}  # their pictures, by source id
 session = {"status": "Ready", "running": False, "crops": {}}
 stop = threading.Event()
 active_config = {}
@@ -466,8 +469,54 @@ def fingerprint(name):
     return f"{name} {hashlib.sha256(path.read_bytes()).hexdigest()[:8]}" if path.is_file() else name
 
 
+def performance(chosen):
+    """The settings that decide how fast this computer can look."""
+    return {k: chosen[k] for k in ("model", "size", "device", "people")}
+
+
+def allowed(cfg):
+    """Camera calls need a source that passed its check. A live camera needs a new one each time."""
+    now = dict(live=cfg["live"], sources=cfg["chosen"], settings=performance(cfg["settings"]))
+    same = setup_check and all(setup_check[k] == v for k, v in now.items())
+    if same and setup_check["level"] == "red":
+        raise ValueError("This source did not pass the setup check. Score by hand, or fix it and check again.")
+    if cfg["live"] and not same:
+        raise ValueError("Run the setup check for this camera and these settings first.")
+
+
+def look(live):
+    """Collect one picture per source. Runs in its own thread, because cameras open slowly."""
+    try:
+        from scripts import source_list
+
+        if live:
+            listed = source_list.cameras()
+        elif SIMULATION:
+            listed = source_list.simulated()
+        else:
+            listed = source_list.recordings(ROOT / "videos", recorded())
+        for one in listed:
+            with lock:
+                pictures[one["id"]] = one.pop("jpeg")
+                found["items"].append(one)
+    except Exception as exc:
+        with lock:
+            found["problem"] = str(exc)[:180]
+    finally:
+        with lock:
+            found["busy"] = False
+
+
+def recorded():
+    folder = ROOT / "videos"
+    types = (".mp4", ".mkv", ".mov", ".avi")
+    return sorted(p.name for p in folder.iterdir() if p.suffix.lower() in types) if folder.is_dir() else []
+
+
 def capture(config, key):
+    global setup_check
     diagnostic = config.get("diagnostic", False)
+    chosen = config.get("chosen") or [Path(str(s)).name for s in config["sources"]]
     config["labels"] = labels
     if key:
         config["rack_event"] = lambda e, t, c: on_rack(key, e, t, c)
@@ -480,7 +529,7 @@ def capture(config, key):
                 aim=aim,
                 seconds=t,
                 moving=moving,
-                status="Testing angles"
+                status="Checking the source"
                 if diagnostic
                 else "Tracking"
                 if key
@@ -498,12 +547,13 @@ def capture(config, key):
 
     origin = model = None
     status = (
-        "Angle check complete" if diagnostic else "Stopped" if key else "Scan complete"
+        "Setup check complete" if diagnostic else "Stopped" if key else "Scan complete"
     )
     try:
         from arena_capture import run
 
-        origin = " + ".join(Path(str(s)).name for s in config["sources"])
+        names = config.get("names", {})
+        origin = " + ".join(names.get(s) or s for s in chosen)
         model = "simulated" if config.get("simulation") else fingerprint(config["settings"]["model"])
         run(config, stop, publish, record, not key and not diagnostic)
     except EOFError:
@@ -515,6 +565,19 @@ def capture(config, key):
         status = "Capture error · " + str(exc)[:180]
     finally:
         with lock:
+            if diagnostic and stop.is_set():
+                status = "Setup check stopped"
+            elif diagnostic:
+                checker = config.get("checker")
+                report = checker.report() if checker and not status.startswith("Capture error") else dict(
+                    level="red",
+                    offer=None,
+                    lines=[dict(key="view", name="Source", level="red", text=status.split(" · ", 1)[-1],
+                                fix="Check the cable and that no other program is using this camera."
+                                if checker else "Score by hand on this computer.")],
+                )
+                setup_check = dict(report, live=config["live"], sources=chosen,
+                                   settings=performance(config["settings"]))
             session.update(status=status, running=False, moving=False, aim=None)
 
 
@@ -559,14 +622,13 @@ def receive():
     frame = cv2.imdecode(np.frombuffer(request.get_data(), np.uint8), cv2.IMREAD_COLOR)
     if frame is None:
         abort(400)
-    now = time.monotonic()
-    feed.last = (now, now, frame)
+    feed.last = (feed.last[0] + 1 if feed.last else 1, time.monotonic(), frame)
     return "", 204
 
 
 @bp.get("/config")
 def configuration():
-    return jsonify(numbers=NUMBERS, choices=CHOICES, defaults=DEFAULTS)
+    return jsonify(numbers=NUMBERS, choices=CHOICES, defaults=DEFAULTS, presets=PRESETS)
 
 
 @bp.get("/media/<key>/<clip>/<int:index>")
@@ -679,6 +741,8 @@ def state():
             labels=labels,
             confirmation_required=True,
             simulation=SIMULATION,
+            check=setup_check,
+            found=found,
             queue=queue_view(m) if m and not request.args.get("id") else [],
             seen_again=m.get("seen_again", {}) if m and not request.args.get("id") else {},
             guided=True,
@@ -720,6 +784,14 @@ def image(name):
             mimetype="image/jpeg",
             headers={"Cache-Control": "no-store"},
         )
+
+
+@bp.get("/source")
+def source():
+    """The small picture of one source."""
+    with lock:
+        data = pictures.get(request.args.get("id"))
+    return Response(data, status=200 if data else 204, mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
 def sources(d):
@@ -820,11 +892,27 @@ def action():
             if op == "stop":
                 stop.set()
                 return jsonify(ok=True)
-            if op in ("scan", "start", "resume", "diagnostic"):
+            if op in ("look", "scan", "start", "resume", "diagnostic"):
                 if session["running"]:
                     raise ValueError("Stop the active feed first")
+                if found["busy"]:
+                    raise ValueError("Wait until all sources have been listed")
+            if op == "look":
+                live = bool(d.get("live"))
+                if live and SIMULATION:
+                    raise ValueError("Simulation mode only plays simulated sources")
+                pictures.clear()
+                found.clear()
+                found.update(busy=True, live=live, items=[])
+                threading.Thread(target=look, args=(live,), daemon=True, name="look").start()
+                return jsonify(ok=True)
+            if op in ("scan", "start", "resume", "diagnostic"):
                 cfg = sources(d)
-                cfg["settings"] = settings(d.get("settings", {}))
+                cfg["chosen"] = list(d.get("sources", []))
+                cfg["names"] = {
+                    str(k): v.strip()[:40] for k, v in d.get("names", {}).items() if isinstance(v, str)
+                }
+                chosen = cfg["settings"] = settings(d.get("settings", {}))
                 points = d.get("calibration")
                 if points is not None:
                     if (
@@ -841,6 +929,8 @@ def action():
                     cfg["calibration"] = points
                 cfg["diagnostic"] = op == "diagnostic"
                 key = None
+                if op == "start" and cfg["sources"]:
+                    allowed(cfg)
                 if op == "start":
                     if len(d["players"]) not in (2, 4):
                         raise ValueError("Choose singles or doubles")
@@ -883,22 +973,33 @@ def action():
                     if not m or score(m)["winner"] is not None:
                         raise ValueError("Choose a current match")
                     key = m["key"]
-                    cfg["settings"] = settings(m.get("settings", {}))
-                    if d.get("sources") == m.get("source") and m.get("calibration"):
-                        cfg["calibration"] = m["calibration"]
+                    # The computer may need a lighter setting. How shots are judged stays the same.
+                    speed = {k: v for k, v in performance(chosen).items() if k in d.get("settings", {})}
+                    cfg["settings"] = settings(m.get("settings", {}) | speed)
+                    if cfg["sources"]:
+                        allowed(cfg)
+                        if cfg["chosen"] != m.get("source"):
+                            m.update(source=cfg["chosen"], calibration=points)
+                        elif m.get("calibration"):
+                            cfg["calibration"] = m["calibration"]
+                        m["settings"] = cfg["settings"]
+                        persist(m)
                 if cfg["sources"]:
                     if key:
                         cfg["phase"] = m.get("phase", "playing")
                         cfg["key"] = key
                         cfg["media_root"] = STORE / "media" / key
                         cfg.update(table(m, score(m)))
-                    global active_config
+                    global active_config, setup_check
                     active_config = cfg
+                    if key and cfg["live"]:
+                        setup_check = None  # used up
                     stop.clear()
                     session.clear()
                     session.update(
                         running=True,
                         status="Loading models",
+                        source_kind="Simulation" if SIMULATION else "Live camera" if cfg["live"] else "Recording",
                         crops={},
                         target_fps=cfg["settings"]["fps"],
                     )

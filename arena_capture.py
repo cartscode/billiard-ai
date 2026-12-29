@@ -14,6 +14,7 @@ from scripts.pace import Pace
 from scripts.player_tracks import PlayerTracks, overlap, suggest
 from scripts.pot_watch import PotWatch
 from scripts.rack_watch import RackWatch
+from scripts.setup_check import SetupCheck
 from scripts.shot_tracker import ShotTracker
 from scripts.view_check import ViewGate
 from scripts.view_check import view as camera_view
@@ -208,11 +209,11 @@ def run(config, stop, publish, record, scan=False):
     if not simulated:
         networks()
     tuning = config.get("settings", DEFAULTS)
-    switching = (
-        diagnostic
-        or tuning["angles"] == "switched"
-        or (tuning["angles"] == "auto" and (not live or "receiver" in config))
+    switched = tuning["angles"] == "switched" or (
+        tuning["angles"] == "auto" and (not live or "receiver" in config)
     )
+    switching = diagnostic or switched
+    checker = config["checker"] = SetupCheck(live, tuning) if diagnostic else None
 
     def new_tracker():
         tracker = StreamTracker(
@@ -279,9 +280,10 @@ def run(config, stop, publish, record, scan=False):
     if model and tuning["size"] != "dual":
         model.sizes = (int(tuning["size"]),)
     device = model.device if model else ("cpu" if device is None else device)
-    stance = None if simulated else YOLO(str(MODEL.with_name("arena-stance.pt")))
-    head = Jerseys() if MODEL.exists() and not simulated else None
-    general = YOLO(str(MODEL.parents[1] / "yolo26n.pt")) if live else None
+    watching = not simulated and (scan or tuning["people"] == "on")
+    stance = YOLO(str(MODEL.with_name("arena-stance.pt"))) if watching else None
+    head = Jerseys() if watching and MODEL.exists() else None
+    general = YOLO(str(MODEL.parents[1] / "yolo26n.pt")) if live and watching else None
     tracks = PlayerTracks()
     history = deque()
     tracker = new_tracker()
@@ -331,10 +333,16 @@ def run(config, stop, publish, record, scan=False):
             else:
                 t = i / fps
                 pair = [f.sample(t) for f in feeds]
+            began = time.monotonic()
+            looked = None  # pocket centres, once the detector has seen this picture
             frame = pair[0][2]
             angle = pair[-1][2]
             i += 1
             label = camera_view(frame) if switching else None
+            if checker:
+                checker.picture(
+                    frame, *pair[0][:2], label, camera_view(angle) if len(pair) > 1 else None
+                )
             ready = True
             if switching:
                 counts[label] += 1
@@ -352,7 +360,7 @@ def run(config, stop, publish, record, scan=False):
                     # Retain recent side-view aiming votes only across a direct cut.
                     if label != "top":
                         history.clear()
-            if not simulated and (not switching or label == "side" or len(pair) > 1) and (
+            if watching and (not switched or label == "side" or len(pair) > 1) and (
                 scan or i % 2 or live
             ):
                 persons, aim = classify(
@@ -426,6 +434,10 @@ def run(config, stop, publish, record, scan=False):
                 if ready:
                     counts["analyzed"] += 1
                     names = [d["class"] for d in dets]
+                    looked = [
+                        ((a + c) / 2, (b + d) / 2)
+                        for a, b, c, d in (o["bbox"] for o in dets if o["class"] == "pocket")
+                    ]
                     counts["six_pockets"] += int(names.count("pocket") == 6)
                     counts["cue"] += int("cue_ball" in names)
                     counts["balls"] = sum(n[0].isdigit() for n in names)
@@ -658,7 +670,9 @@ def run(config, stop, publish, record, scan=False):
                 round(t + config["start"], 1),
                 bool(tracker.shot),
             )
-            if (scan and i >= 35) or (diagnostic and i >= 100):
+            if checker and looked is not None:
+                checker.look(frame, looked, time.monotonic() - began)
+            if (scan and i >= 35) or (checker and checker.done(t, time.monotonic() - start)):
                 return
             deadline = (now + 1 / fps) if live else (start + i / fps)
             stop.wait(max(0, deadline - time.monotonic()))

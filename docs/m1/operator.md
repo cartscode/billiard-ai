@@ -2,9 +2,10 @@
 
 **Nothing the camera says is public until you decide it.** Calls wait as long as you need.
 
-1. Match setup: choose the source, press **Test connection and angles**, and check that the picture is the right table.
-2. Enter players, confirm who is who, choose who breaks, then **Start**.
-3. Watch the yellow-edged **Camera call** card. Decide the oldest call first.
+1. Match setup: press **Find cameras** and set the table picture to **Balls**. Never pick a picture that already shows score graphics.
+2. Press **Start setup check**. Green: go on. Amber: read what to do. Red: fix it, or press **Score by hand**.
+3. Enter players, confirm who is who, choose who breaks, then **Start**.
+4. Watch the yellow-edged **Camera call** card. Decide the oldest call first.
 
 | Key | Does |
 |---|---|
@@ -23,11 +24,11 @@ After each decision the desk shows what changed, for example "Score 0–0 → 1�
 | Pressed the wrong key | **Undo last action**. The camera call comes back |
 | An older shot is wrong | Open it in the shot log, then **Edit** or **Remove**. Later scores are worked out again |
 | Camera missed a shot | **Add shot** |
-| "Camera calls are paused" | The computer is too slow. Score with **Add shot** |
+| "Camera calls are paused" | The computer is too slow. Score with **Add shot**, or press **Change source** and check a lighter setting |
 | "Too dim to tell the 1 from the 9" | Keep going. The desk asks when one is potted |
 | "Still visible on the table" | Look at the table. Correct or reject the call |
 | "Already decided as shot N" | The recording was played again. Reject it |
-| Camera stopped, slow or wrong | Decide the waiting calls, then keep scoring with **Add shot** |
+| Camera stopped or wrong | Press **Change source**, check it, then **Continue the match with this source**. The score stays. Until then, decide the waiting calls and use **Add shot** |
 | "The match changed on another screen" | Check the score, then try again |
 | The whole desk fails | The stream is not affected. Keep score on paper, restart the desk, add the missing shots |
 

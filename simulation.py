@@ -21,6 +21,7 @@ POCKETS = [(x, y) for y in (0.2, 0.8) for x in (0.18, 0.5, 0.82)]
 BALL, MOUTH = (0.015, 0.027), (0.035, 0.062)  # box sizes as fractions of the frame
 COLORS = {1: (0, 200, 240), 2: (200, 80, 20), 3: (40, 40, 220), 4: (150, 40, 110), 5: (0, 120, 250),
           6: (60, 130, 20), 7: (40, 30, 120), 8: (20, 20, 20), 9: (0, 200, 240)}
+CLOTH = (120, 128, 101)  # blue, green, red: as bright as the cloth on the training stills
 RACK = {1: (0.64, 0.5), 2: (0.655, 0.485), 3: (0.655, 0.515), 4: (0.67, 0.47), 9: (0.67, 0.5),
         5: (0.67, 0.53), 6: (0.685, 0.485), 7: (0.685, 0.515), 8: (0.7, 0.5)}
 SPREAD = {1: (0.35, 0.3), 2: (0.6, 0.35), 3: (0.3, 0.65), 4: (0.42, 0.42), 5: (0.7, 0.5),
@@ -154,11 +155,11 @@ class Source:
         put = lambda text, x, y, size=1.6: cv2.putText(
             frame, text, (x, y), cv2.FONT_HERSHEY_SIMPLEX, size, (90, 200, 255), 3, cv2.LINE_AA)
         if self.scene.view(self.now) == "side":
-            cv2.fillConvexPoly(frame, np.int32([(760, 260), (1160, 260), (1300, 900), (620, 900)]), (110, 150, 60))
+            cv2.fillConvexPoly(frame, np.int32([(760, 260), (1160, 260), (1300, 900), (620, 900)]), CLOTH)
             put("SIMULATED - other camera", 560, 120)
             return frame
         cv2.rectangle(frame, (300, 170), (1620, 910), (40, 60, 90), -1)
-        cv2.rectangle(frame, (340, 210), (1580, 870), (110, 150, 60), -1)
+        cv2.rectangle(frame, (340, 210), (1580, 870), CLOTH, -1)
         for x, y in POCKETS:
             cv2.ellipse(frame, (int(x * w), int(y * h)), (34, 34), 0, 0, 360, (10, 10, 10), -1)
         for ball, (x, y) in self.scene.at(self.now).items():

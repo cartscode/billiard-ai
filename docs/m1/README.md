@@ -1,6 +1,6 @@
 # Milestone 1 handoff: safe scoring
 
-> Later work: [step 2, close the known gaps](../step2/README.md). It resolves gaps 1 and 4 below.
+> Later work: [step 2, close the known gaps](../step2/README.md). It resolves gaps 1 and 4 below. Then [step 3, choose the right source](../step3/README.md).
 
 Status: **ready for offline review**. Not ready for a venue pilot or wider use.
 Audit SHK-AUD-20261229-fbc8f1f, built from `fbc8f1f` on local branch `redevelopment-m1`. Nothing was pushed.

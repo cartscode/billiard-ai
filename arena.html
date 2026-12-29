@@ -51,9 +51,9 @@ dialog{background:#101e29;color:#eef8fa;border:1px solid #31505b;border-radius:1
 <div id="workspace" class="grid"><div data-lane="wide"></div><div data-lane="left"></div><div data-lane="right"></div></div>
 <div id="originalPanels"><article id="phase" hidden></article><article id="board" hidden></article>
 <div class="grid"><section>
-<article><div class="row spread gap"><h2>Table feed</h2><small id="clock">Standby</small></div>
+<article><div class="row spread gap"><h2>Table feed <small id="sourceKind" hidden></small></h2><small id="clock">Standby</small></div>
 <div class="stage"><svg viewBox="0 0 640 360" fill="none" stroke="#6af6cc" opacity=".23"><rect x="26" y="29" width="588" height="302" rx="19" stroke-width="5"/><path d="M170 31V330M170 134a46 46 0 0 0 0 92" stroke-dasharray="4 5"/><g fill="#041418" stroke-width="2"><circle cx="38" cy="39" r="13"/><circle cx="320" cy="32" r="13"/><circle cx="602" cy="39" r="13"/><circle cx="38" cy="321" r="13"/><circle cx="320" cy="328" r="13"/><circle cx="602" cy="321" r="13"/></g><g fill="#55edcc"><circle cx="473" cy="180" r="9"/><circle cx="490" cy="170" r="9"/><circle cx="490" cy="190" r="9"/><circle cx="507" cy="160" r="9"/><circle cx="507" cy="180" r="9"/><circle cx="507" cy="200" r="9"/><circle cx="524" cy="170" r="9"/><circle cx="524" cy="190" r="9"/><circle cx="541" cy="180" r="9"/></g></svg><div><small>Sharks Arena</small><h2>Ready for the break</h2><p>Choose a feed or score manually.</p></div><iframe id="ninja" hidden title="VDO.Ninja live feed" referrerpolicy="origin" allow="autoplay; fullscreen" style="position:absolute;width:100%;height:100%;border:0;background:#05090e"></iframe><img id="preview" alt="Tracked table and players" hidden></div>
-<p id="angleMetrics" class="top" hidden></p><div class="row spread top"><p id="aim">Local detection · You confirm every call</p><button id="stop" hidden onclick="act('stop')">Stop feed</button></div></article>
+<p id="angleMetrics" class="top" hidden></p><div class="row spread top"><p id="aim">Local detection · You confirm every call</p><div class="row"><button id="changeSource" hidden>Change source</button><button id="stop" hidden onclick="act('stop')">Stop feed</button></div></div></article>
 <details><summary>Broadcast &amp; detection labels</summary>
 <div class="row top"><a target="_blank" rel="noopener" id="autoCast" href="/desk/broadcast?mode=auto">Auto broadcast</a><a target="_blank" rel="noopener" id="compareCast" href="/desk/broadcast?mode=compare">Head to head</a><a target="_blank" rel="noopener" id="soloCast" href="/desk/broadcast?mode=solo">Player spotlight</a></div>
 <p class="top">Auto broadcast shows the table during play and rotates player stats between racks. Keep this desk open to receive the stream.</p>
@@ -239,7 +239,7 @@ function sourceUI(){
  ninja.src=originV+'/?view='+encodeURIComponent(stream)+'&cleanoutput&noaudio&autostart'
  return
  }
- $('feeds').innerHTML=n===2?'':n===0?'<label class="top">Table recording<select id="src">'+opts+'</select></label><div class="two top"><label>Second angle<select id="extra">'+opt('','Single feed')+opts+'</select></label><label>Start in seconds<input type="number" min="0" value="0" id="offset"></label></div>':'<div class="two top"><label>Table camera<input id="src" type="number" value="0" min="0"></label><label>Angle camera<input id="extra" type="number" min="0" placeholder="Optional"></label></div>';
+ $('feeds').innerHTML=n===2?'':n===0?'<label class="top">Table recording<select id="src">'+opts+'</select></label><div class="two top"><label>Second angle<select id="extra">'+opt('','Single feed')+opts+'</select></label><label>Start in seconds<input type="number" min="0" value="0" id="offset"></label></div>':'<div class="two top"><label>Table camera number<input id="src" type="number" min="0" placeholder="Choose a picture above"></label><label>Players camera number<input id="extra" type="number" min="0" placeholder="Optional"></label></div>';
  $('scan').hidden=n===2
 }
 function frameURL(x,depth=0){
@@ -361,7 +361,7 @@ function launch(op){
    else return reviewPlayers(data)
  }
  if(op==='scan'){scanKey='';$('samples').replaceChildren();scanningSource=scanSource(sources)}
- act(op,data)
+ return act(op,data)
 }
 function table(rows,cols){return '<div class="scroll"><table><thead><tr>'+cols.map(([k,n])=>'<th>'+esc(n)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+cols.map(([k])=>'<td>'+esc(r[k]??'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
 function toggle(b,n){b.classList.toggle('chosen');if(selected.has(n))selected.delete(n);else selected.add(n)}
@@ -533,4 +533,4 @@ pollTraining();setInterval(pollTraining,8000)
 Promise.all(['/api/videos','/desk/vdo'].map(u=>fetch(u).then(readJSON))).then(([v,c])=>{videos=v;stream=c.view;if(stream)$('link').value=originV+'/?view='+stream;if(stream){$('mode').selectedIndex=3;document.querySelectorAll('.kit').forEach(el=>{el.value='';el.placeholder='Jersey color'})}sourceUI();sourceReady=true}).catch(e=>error(e.message));refresh();setInterval(refresh,650)
 </script>
 <link rel="stylesheet" href="/static/guide.css">
-<script src="/static/calls.js"></script><script src="/static/guide.js"></script></body></html>
+<script src="/static/calls.js"></script><script src="/static/sources.js"></script><script src="/static/guide.js"></script></body></html>

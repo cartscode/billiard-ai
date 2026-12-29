@@ -5,8 +5,8 @@ async function openGuide(){
  const schema=await fetch('/desk/config').then(readJSON)
  const pages={setup:'Match setup',live:'Live match',players:'Players',history:'Reports',models:'AI training',camera:'Cameras',cast:'Broadcast',settings:'Settings'}
  const steps=[
- ['Video source','Select the table, match format and source. Keep the desk open for VDO.Ninja.'],
- ['Check angles','Test the overhead feed. A side camera helps identify the shooter.'],
+ ['Video source','Choose the table by its picture. Keep this page open if you use VDO.Ninja.'],
+ ['Setup check','About 10 seconds. The desk checks the picture, the light and the speed of this computer.'],
  ['Table calibration','Check the six pockets, cue and numbered balls. Use the overhead camera for this step.'],
  ['Detection settings','Start with the recommended values. Higher frame rates depend on available hardware.'],
  ['Detect players','Show the players from the side. Switch to manual selection if jerseys are unclear.'],
@@ -21,7 +21,7 @@ async function openGuide(){
  const panel=id=>document.querySelector('[data-panel="'+id+'"]')
  const source=$('setup'), toolbar=$('title').closest('.spread')
  const manual=()=>$('mode').selectedIndex===2
- const fields=['model','fps','size','device','angles','confidence','jersey','stance','move_speed','still_speed','window_s','start_frames','settle_s','gone_frames','gone_s','pocket_radius','replay','rotation','accent']
+ const fields=['model','fps','size','device','people','angles','confidence','jersey','stance','move_speed','still_speed','window_s','start_frames','settle_s','gone_frames','gone_s','pocket_radius','replay','rotation','accent']
  let page='',step=0,unlocked=0,locked=null,lastHistory='',checked='',points=null,calSource='',diagSource='',lastCheck=null,loading=false
  const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('sharks.'+key))??fallback}catch{return fallback}}
  const write=(key,value)=>{try{localStorage.setItem('sharks.'+key,JSON.stringify(value))}catch{error('Cannot save settings in this browser')}}
@@ -41,9 +41,9 @@ async function openGuide(){
  const rosterBlock=make('identity'), detect=make('detect'),rules=make('rules')
  const form=Array.from(source.children),start=$('start'),bank=make('guideBank')
  bank.hidden=true;root.append(bank)
- bank.append(card,detect,rosterBlock,rules,start)
+ bank.append(card,detect,rosterBlock,rules,start,$('resume'))
  // Keep the original source and profile inputs so tab changes do not clear operator work.
- card.append($('mode').closest('.two'),$('linkBox'),$('feeds'),$('resume'))
+ card.append($('mode').closest('.two'),$('linkBox'),make('picker','<div class="row spread"><b>Which picture is the table?</b><button id="findSources">Find cameras</button></div><p id="pickNote" role="status"></p><div id="pictures"></div>'),$('feeds'))
  detect.append($('scan').parentElement,$('scantext'),$('autoAssign').parentElement,$('autoAssign').parentElement.nextElementSibling||make('scanNote'),$('samples'),$('detected'))
  rosterBlock.append($('roster'))
  rules.append($('armLabel'),$('armNote'),$('opening').parentElement)
@@ -56,7 +56,7 @@ async function openGuide(){
  const graphics=make('graphics','<div class="fieldGrid" id="design"></div><div id="castPreview"></div>')
  const schemaField=k=>{
    const choice=schema.choices[k],spec=choice||schema.numbers[k]
-   return '<label>'+esc(spec.at(-1))+(choice?'<select id="tune_'+k+'">'+choice[1].map(x=>opt(x,x==='dual'?'Dual · 960 + 1280':x)).join('')+'</select>':'<input type="number" id="tune_'+k+'" min="'+spec[1]+'" max="'+spec[2]+'" step="'+spec[3]+'">')+'</label>'
+   return '<label>'+esc(spec.at(-1))+(choice?'<select id="tune_'+k+'">'+choice[1].map(x=>opt(x,x==='dual'?'Dual · 960 + 1280':x==='640'?'640 · not recommended':x)).join('')+'</select>':'<input type="number" id="tune_'+k+'" min="'+spec[1]+'" max="'+spec[2]+'" step="'+spec[3]+'">')+'</label>'
  }
  const design=['rotation','accent']
  $('content').append(tuning,graphics,card,settingsBox)
@@ -73,18 +73,22 @@ async function openGuide(){
    if(t.still_speed>=t.move_speed)throw Error('Rest speed must be below start speed')
    for(const k of fields)inputs[k].value=t[k]
  }
+ const isLive=()=>[1,3].includes($('mode').selectedIndex)
+ const report=()=>checkFor(deskState,getSources(),isLive(),values())
  function sourceId(){return JSON.stringify([$('mode').value,$('src')?.value,$('extra')?.value,stream,$('offset')?.value])}
  const getSources=()=>$('mode').selectedIndex===3?['vdo']:[$('src')?.value,$('extra')?.value].filter(Boolean)
  function snapshot(){
    return {version:1,venue:controls.venue.value,table:controls.tableName.value,settings:values(),mode:$('mode').value,format:$('format').value,opening:$('opening').value,arm:$('arm').checked,automatic:$('autoAssign').checked,
-    src:$('src')?.value,extra:$('extra')?.value,offset:$('offset')?.value,calibration:calSource===sourceId()&&$('mode').selectedIndex!==3?points:null,
+    src:$('src')?.value,extra:$('extra')?.value,offset:$('offset')?.value,calibration:calSource===sourceId()&&$('mode').selectedIndex!==3?points:null,names:sourceNames(),
     labels:Object.fromEntries([...document.querySelectorAll('[data-switch]')].map(el=>[el.dataset.switch,el.checked]))}
  }
  function restore(data){
    if(data.version!==1||!data.settings)throw Error('Choose a Sharks preset version 1')
    if(![...$('mode').options].some(o=>o.value===data.mode)||![...$('format').options].some(o=>o.value===data.format)||![...$('opening').options].some(o=>o.value===data.opening))throw Error('Invalid source or format')
    if(data.calibration!=null&&(!Array.isArray(data.calibration)||data.calibration.length!==6||data.calibration.some(pair=>!Array.isArray(pair)||pair.length!==2||pair.some(v=>typeof v!=='number'||v<0||v>1))))throw Error('Invalid pocket map')
-   applyTuning(data.settings);loading=true
+   applyTuning({...schema.defaults,...data.settings});loading=true
+   for(const [id,name] of Object.entries(data.names||{}))if(typeof name==='string')nameSource(id,name.slice(0,40))
+   shownSources=''
    try{
     controls.venue.value=String(data.venue||'').slice(0,80);controls.tableName.value=String(data.table||'').slice(0,40)
     $('mode').value=data.mode;$('format').value=data.format;$('opening').value=data.opening
@@ -120,15 +124,17 @@ async function openGuide(){
  $('exportPreset').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(snapshot(),null,2)],{type:'application/json'}));a.download='sharks-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
  $('importPreset').onchange=async e=>{try{const f=e.target.files[0];if(!f||f.size>65536)throw Error('Select a JSON preset under 64 KB');loadPreset(JSON.parse(await f.text()))}catch(err){message(err.message)}finally{e.target.value=''}}
  $('defaults').onclick=()=>{applyTuning(schema.defaults);remember()}
- const diagnostics=make('diagnostics','<div class="row top"><button class="primary" id="probe">Test connection and angles</button><button id="endProbe">Stop test</button></div><p id="checkStatus" role="status"></p><img id="sampleFrame" alt="Diagnostic frame" hidden><div id="checkCounts" class="readout"></div>')
+ const diagnostics=make('diagnostics','<div class="row top"><button class="primary" id="probe">Start setup check</button><button id="endProbe">Stop check</button></div><p id="checkStatus" role="status"></p><div id="checkResult"></div><div class="row top"><button id="lighter" hidden></button><button id="byHand" hidden>Score by hand</button></div><img id="sampleFrame" alt="Diagnostic frame" hidden><div id="checkCounts" class="readout"></div>')
  const calibration=make('calibration','<div id="diagram"></div><div class="row top"><button id="usePockets">Use six detected pockets</button><button id="dynamicPockets">Use automatic calibration</button></div><p id="calMessage"></p>')
+ const speed=make('performance','<b>Performance</b><div class="row top">'+[...schema.presets,{name:'Manual',note:'No camera calls. You record every shot.'}].map(p=>'<button data-preset="'+p.name+'">'+p.name+'</button>').join('')+'</div><p id="presetNote"></p>')
+ const attach=make('attachBox'),resume=$('resume');resume.textContent='Continue the match with this source';resume.className='primary top';attach.append(resume)
  const confirmation=make('verification','<div id="reviewList"></div><label class="tick top"><input id="confirmed" type="checkbox">I confirm the player identities, jerseys and sides.</label>')
  const final=make('readiness'),arm=make('armSummary'),historyPage=make('reports'),directory=make('directoryEditor','<div class="row spread"><h2>Registered players</h2><button id="createProfile">Create or edit profiles</button></div><p>Choose a profile to see career statistics. Create and save new profiles in the match roster.</p>')
  const standby=make('blankStep','<div class="readout">Manual scoring selected. No camera checks are needed. Continue to the next step.</div>')
  const note=make('activeNote','<p>Capture is active. Stop the feed on Live match before starting a different match.</p><button id="toLive">Go to live match</button>')
  const visual=panel('labels').lastElementChild, library=panel('directory').lastElementChild, training=panel('training').lastElementChild
  const homes=new Map([visual,library,training].map(el=>[el,el.parentNode]))
- const keep=[card,detect,rosterBlock,rules,tuning,graphics,settingsBox,diagnostics,calibration,confirmation,final,arm,historyPage,directory,standby,note]
+ const keep=[card,speed,attach,detect,rosterBlock,rules,tuning,graphics,settingsBox,diagnostics,calibration,confirmation,final,arm,historyPage,directory,standby,note]
  bank.append(...keep)
  const playerRows=()=>[...$('roster').querySelectorAll('.person')].map(playerData)
  function playerSummary(players){
@@ -144,14 +150,39 @@ async function openGuide(){
  function checkSource(){
    let src=getSources()
    if(manual())return
-   if(!src.length||src.length!==new Set(src).size)throw Error('Choose a source and a distinct optional second angle.')
+   if(!src.length||src.length!==new Set(src).size)throw Error('Choose the picture that shows the table from above.')
    if($('mode').selectedIndex===3&&!stream)throw Error('Paste your viewer link and select Connect.')
    if($('mode').selectedIndex===1&&src.some(v=>!/^\d+$/.test(v)||Number(v)>32))throw Error('Use camera indexes 0 to 32.')
    if($('offset')&&!(Number($('offset').value)>=0&&Number($('offset').value)<86400))throw Error('Check the recording start time.')
  }
+ function checkPassed(){
+   if(manual())return
+   const r=report()
+   if(isLive()&&!r)throw Error(step===1?'Start the setup check first. It takes about 10 seconds.':'The source or the speed settings changed. Go back to Setup check and run it again.')
+   if(r?.level==='red')throw Error('This source did not pass. Fix it and check again, or press Score by hand in Setup check.')
+ }
+ function choosePreset(name){
+   if(name==='Manual')return byHand()
+   for(const [k,v] of Object.entries(schema.presets.find(p=>p.name===name).settings))inputs[k].value=v
+   remember();update(deskState)
+ }
+ function byHand(){
+   if(page==='camera'&&deskState.match)return show('live')
+   $('mode').value='Manual scoring';sourceUI();$('mode').dispatchEvent(new Event('change',{bubbles:true}))
+   if(page==='setup')changeStep(step)
+ }
+ speed.onclick=e=>{if(e.target.dataset.preset)choosePreset(e.target.dataset.preset)}
+ $('findSources').onclick=findSources
+ $('pictures').onchange=e=>{
+   const id=e.target.closest('.tile').dataset.source
+   if(e.target.matches('input'))nameSource(id,e.target.value);else choose(id,e.target.value)
+ }
+ $('byHand').onclick=byHand
+ $('lighter').onclick=()=>{choosePreset($('lighter').dataset.offer);$('probe').click()}
  function checkStep(){
    if(deskState.running)throw Error('Wait for the check to finish or stop capture.')
    if(step===0)checkSource()
+   if([1,3].includes(step)||step>=9)checkPassed()
    if(step===3)applyTuning(values())
    if(step===4&&$('autoAssign').checked&&!manual()&&scanKey!==scanSource(getSources()))throw Error('Detect players first, or turn off automatic assignment for manual selection.')
    if(step===5)checkRoster()
@@ -176,9 +207,9 @@ async function openGuide(){
    if([1,2,3,4].includes(step)&&manual()){target.append(standby);return}
    switch(step){
     case 0:target.append(card);break
-    case 1:target.append(diagnostics);break
+    case 1:target.append(speed,diagnostics);break
     case 2:target.append(calibration,diagnostics);break
-    case 3:target.append(tuning);break
+    case 3:target.append(speed,tuning);break
     case 4:target.append(detect);break
     case 5:target.append(rosterBlock);break
     case 6:
@@ -186,7 +217,7 @@ async function openGuide(){
     case 7:target.append(rules);openingUI();break
     case 8:visual.open=true;target.append(graphics,visual);designPreview();break
     case 9:
-      final.innerHTML='<div class="readout"><b>'+esc($('mode').value)+' · '+esc($('format').value)+'</b><p>'+esc([controls.venue.value,controls.tableName.value].filter(Boolean).join(' · '))+'</p><p>'+ (manual()?'Operator scoring':esc(values().model)+' · '+values().fps+' FPS target · '+esc(values().device))+'</p><p>'+(manual()?'No camera required':checked===sourceId()?'Angle check completed':'Angle check skipped or source changed')+' · '+(points&&calSource===sourceId()?'Six pockets calibrated':'Automatic pocket calibration')+'</p><p>'+esc($('opening').value)+' · '+(isArmed()?'Triangle start':'Immediate start')+'</p></div>'+playerSummary(playerRows())
+      final.innerHTML='<div class="readout"><b>'+esc($('mode').value)+' · '+esc($('format').value)+'</b><p>'+esc([controls.venue.value,controls.tableName.value].filter(Boolean).join(' · '))+'</p><p>'+ (manual()?'Operator scoring':esc(values().model)+' · '+values().fps+' FPS target · '+esc(values().device))+'</p><p>'+(manual()?'No camera required':report()?'Setup check: '+LEVEL[report().level][1].toLowerCase():'Setup check skipped')+' · '+(points&&calSource===sourceId()?'Six pockets calibrated':'Automatic pocket calibration')+'</p><p>'+esc($('opening').value)+' · '+(isArmed()?'Triangle start':'Immediate start')+'</p></div>'+playerSummary(playerRows())
       target.append(final);break
     case 10:arm.innerHTML='<div class="readout"><b>'+esc(playerRows().map(p=>p.name).join('  /  '))+'</b><p>'+(isArmed()?'Show the entire triangle and hold the overhead view until it is removed.':'Scoring starts immediately.')+'</p><p>Current match history will be preserved.</p></div>';target.append(arm);break
    }
@@ -209,16 +240,16 @@ async function openGuide(){
    $('tool').replaceChildren()
    if(!live&&!wizard)$('tool').innerHTML='<small class="on">Sharks Arena</small><h1>'+pages[name]+'</h1>'
    if(wizard){
-     if(deskState.running&&!scanning&&!diagSource&&deskState.status!=='Testing angles'){
+     if(deskState.running&&!scanning&&!diagSource&&deskState.status!=='Checking the source'){
        $('focus').hidden=true;$('progress').hidden=true;$('tool').hidden=false;$('tool').append(note)
      }else coach()
    }
    if(name==='players'){library.open=true;$('tool').append(directory,library)}
-   if(name==='models'){training.open=true;$('tool').append(training,tuning)}
-   if(name==='camera')$('tool').append(diagnostics,calibration)
+   if(name==='models'){training.open=true;$('tool').append(training,speed,tuning)}
+   if(name==='camera')$('tool').append(card,speed,diagnostics,attach,calibration)
    if(name==='cast'){visual.open=true;$('tool').append(graphics,visual);designPreview()}
    if(name==='history'){$('tool').append(historyPage);reports(deskState)}
-   if(name==='settings')$('tool').append(settingsBox,tuning,graphics)
+   if(name==='settings')$('tool').append(settingsBox,speed,tuning,graphics)
    update(deskState);renderCalls(deskState,!!$('history').value);window.scrollTo(0,0)
  }
  function reports(state){
@@ -252,12 +283,15 @@ async function openGuide(){
     }
    }finally{$('forward').disabled=false}
  }
- function payload(){return {settings:values(),venue:controls.venue.value,table:controls.tableName.value,calibration:calSource===sourceId()?points:null}}
- $('probe').onclick=()=>{
+ function payload(){return {names:sourceNames(),settings:values(),venue:controls.venue.value,table:controls.tableName.value,calibration:calSource===sourceId()?points:null}}
+ $('probe').onclick=async()=>{
    try{checkSource();if(manual())throw Error('Choose a camera or recording in Match setup.')
-     diagSource=sourceId();checked='';lastCheck=null;launch('diagnostic')
+     const id=sourceId();checked='';lastCheck=null;$('warning').textContent=''
+     if(await launch('diagnostic'))diagSource=id
    }catch(e){error(e.message)}
  }
+ $('resume').onclick=async()=>{if(await launch('resume'))show('live')}
+ $('changeSource').onclick=async()=>{if(!deskState.running||await act('stop'))show('camera')}
  $('endProbe').onclick=()=>act('stop')
  $('usePockets').onclick=()=>{if(lastCheck?.calibration&&checked===sourceId()){points=lastCheck.calibration;calSource=checked;remember();update(deskState)}}
  $('dynamicPockets').onclick=()=>{points=null;calSource='';remember();update(deskState)}
@@ -330,13 +364,26 @@ async function openGuide(){
  function update(s){
    if(!page)return
    const v=s.metrics
-   if(diagSource&&!s.running&&s.status==='Angle check complete'&&v){
+   if(diagSource&&!s.running&&s.status==='Setup check complete'&&v){
     checked=diagSource;lastCheck=v;diagSource=''
    }
-   if(!s.running&&s.status?.startsWith('Capture error'))diagSource=''
+   if(!s.running&&/^(Capture error|Setup check stopped)/.test(s.status))diagSource=''
    const check=s.running&&diagSource?v:lastCheck
-   $('checkStatus').textContent=s.status+' · '+(check?.view||'Waiting for the angle check')
-   $('checkCounts').textContent=check?[check.frames+' frames',check.top+' overhead',check.side+' side',check.unknown+' unclear',check.six_pockets+' with six pockets',check.cue+' with cue ball',(check.balls||0)+' numbered balls in latest analysis',check.looks?check.looks+' looks a second'+(check.slow?'. Too slow for camera calls, which need 5':''):'',check.yellow_doubt?LIGHT[check.yellow_doubt]+' to tell the 1 from the 9':''].filter(Boolean).join('  /  '):'Test the selected source to measure coverage. The test does not score shots.'
+   const open=s.match&&s.match.winner==null&&!$('history').value,result=s.running?null:report()
+   $('sourceKind').hidden=!s.running;$('sourceKind').textContent=s.source_kind||''
+   $('changeSource').hidden=!open
+   renderSources(s)
+   const now=schema.presets.find(p=>Object.entries(p.settings).every(([k,v])=>inputs[k].value===v)),pick=manual()?'Manual':now?.name
+   speed.querySelectorAll('button').forEach(b=>{b.classList.toggle('chosen',b.dataset.preset===pick);b.setAttribute('aria-pressed',b.dataset.preset===pick);b.disabled=s.running})
+   $('presetNote').textContent=manual()?'No camera calls. You record every shot.':now?.note||'Your own settings. Only the named ones were tested.'
+   const html=result?checkHTML(result):''
+   if($('checkResult').dataset.html!==html){$('checkResult').dataset.html=html;$('checkResult').innerHTML=html}
+   const offer=result?.offer&&result.offer!=='Manual'?result.offer:''
+   $('lighter').hidden=!offer;$('lighter').dataset.offer=offer;$('lighter').textContent='Switch to '+offer+' and check again'
+   $('byHand').hidden=!result||result.level==='green'
+   attach.hidden=!open||manual();$('resume').disabled=!result||result.level==='red'
+   $('checkStatus').textContent=s.running?s.status+(check?.view?' · '+check.view:''):result?'':'Not checked yet.'
+   $('checkCounts').textContent=check?[check.frames+' frames',check.top+' overhead',check.side+' side',check.unknown+' unclear',check.six_pockets+' with six pockets',check.cue+' with cue ball',(check.balls||0)+' numbered balls in latest analysis',check.looks?check.looks+' looks a second'+(check.slow?'. Too slow for camera calls, which need 5':''):'',check.yellow_doubt?LIGHT[check.yellow_doubt]+' to tell the 1 from the 9':''].filter(Boolean).join('  /  '):'The check does not score shots.'
    $('probe').disabled=s.running||manual()
    $('endProbe').hidden=!s.running||!diagSource
    $('sampleFrame').hidden=!check

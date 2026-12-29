@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sharks · SBA replay review</title><style>
+*{box-sizing:border-box}body{background:#071117;color:#e2edf3;font:15px/1.5 "Segoe UI",sans-serif;margin:auto;max-width:1480px;padding:3vw}
+header,.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}header{justify-content:space-between;margin-bottom:24px}h1,h2,p{margin:0 0 10px}h1{font-size:clamp(24px,3vw,34px)}h2{font-size:19px}
+small,b{color:#63e5c6}small{font-weight:bold;letter-spacing:2px}p,label{color:#afc4d0}main{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:18px}section,aside{min-width:0;background:#101e28;border:1px solid #28404b;border-radius:16px;padding:18px}
+button,select{color:inherit;background:#1b303e;border:1px solid #385462;padding:10px;border-radius:8px;font:inherit;cursor:pointer;max-width:100%}button:hover{border-color:#63e5c6}.primary,button[aria-pressed=true]{color:#041c18;background:#63e5c6;font-weight:bold}
+canvas,video{width:100%;background:black;border-radius:10px;margin:12px 0;aspect-ratio:16/9}canvas{touch-action:none;cursor:crosshair}
+[hidden]{display:none!important}#pick,#item{width:100%;margin-bottom:15px}#item{margin-top:14px}.grow{flex:1;min-width:80px}#result{color:#ffd486;overflow-wrap:anywhere}#suggestion{overflow-wrap:anywhere}#actions{margin:18px 0}#info{font-variant-numeric:tabular-nums}#notice{margin:12px 0;color:#ffc583}
+@media(max-width:900px){main{grid-template-columns:1fr}body{padding:15px}}
+</style></head><body>
+<header><div><small>SHARKS ARENA &nbsp; / &nbsp; SBA v1.1</small><h1>Replay review</h1><p id="info"></p></div><label>Session <select id="sessions"></select></label></header>
+<main><section><div class="row"><button id="frames">Training frames</button><button id="events">Event timeline</button><span class="grow"></span><b id="progress"></b></div>
+<canvas id="canvas" width="1920" height="1080" aria-label="Training image and proposed boxes"></canvas>
+<video controls id="clip" hidden muted playsinline></video>
+<div class="row"><button id="prev">← Previous</button><input class="grow" type="range" min="0" value="0" id="range" aria-label="Evidence number"><button id="next">Next →</button></div>
+<div id="editing"><p>Choose a class and drag to draw a missing box. Click a box to select it for removal.</p><div class="row"><select id="classes" aria-label="Object class"></select><button id="remove">Remove box</button><button id="reset">Restore prediction</button></div></div>
+</section>
+<aside><small>DEVELOPER REVIEW</small><select id="item" aria-label="Evidence"></select><h2 id="suggestion"></h2><p id="details"></p><p id="result"></p>
+<div id="eventEdit" hidden><label>Correct event label<select id="pick"></select></label></div>
+<div id="actions" class="row"><button id="accept" class="primary">Accept prediction</button><button id="reject">Reject</button><button id="correct">Save correction</button></div>
+<p id="notice" role="status"></p><p>Only accepted or corrected frames qualify for detector training. Rejecting a frame excludes it. Save an empty corrected frame only when no targets are visible.</p><hr>
+<b>Official rulings pending</b><p>The developer reviews the evidence. No winner, foul consequence, safety or score is awarded by this screen.</p></aside></main>
+<script>
+const el=id=>document.getElementById(id),canvas=el('canvas'),ctx=canvas.getContext('2d')
+let bundle,session,mode='frames',index=0,items=[],boxes=[],photo,selected=-1,anchor=null
+function options(id,values){el(id).replaceChildren(...values.map(x=>new Option(x,x)))}
+async function request(url,body){
+ const res=await fetch('/sba/'+url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})
+ if(!res.ok)throw Error((await res.json().catch(()=>({}))).error||'Could not load evidence')
+ return res.json()
+}
+const key=r=>String(r.event_id??r.frame)
+const second=ms=>(ms/1000).toFixed(2)+' s'
+function draw(){
+ ctx.clearRect(0,0,1920,1080)
+ if(!photo?.naturalWidth)return
+ ctx.drawImage(photo,0,0,1920,1080)
+ ctx.font='bold 23px Segoe UI'
+ boxes.forEach((box,i)=>{
+  const [l,t,r,b]=box.bbox,x=1920*l,y=1080*t
+  ctx.strokeStyle=i===selected?'#ffb940':box.class==='pocket'?'#48caff':'#46ffbd'
+  ctx.lineWidth=i===selected?6:3
+  ctx.strokeRect(x,y,1920*(r-l),1080*(b-t))
+  const label=box.class.replace('_ball','')
+  ctx.fillStyle='#071117';ctx.fillRect(x,Math.max(0,y-28),ctx.measureText(label).width+8,27)
+  ctx.fillStyle=ctx.strokeStyle;ctx.fillText(label,x+3,Math.max(21,y-6))
+ })
+}
+function render(i){
+ index=Math.min(items.length-1,Math.max(0,i))
+ const isFrame=mode==='frames',row=items[index]
+ el('actions').hidden=!row
+ if(!row){el('notice').textContent='No events available';return}
+ el('item').selectedIndex=index;el('range').value=index
+ el('progress').textContent=items.filter(r=>bundle.reviews[key(r)]).length+' / '+items.length+' reviewed'
+ const prior=bundle.reviews[key(row)]
+ el('result').textContent=prior?prior.status+' · '+(isFrame?prior.at:prior.decision||'Excluded'):'Not reviewed'
+ el('notice').textContent=''
+ if(isFrame){
+  selected=-1;anchor=null
+  boxes=structuredClone(prior?.decision??row.boxes)
+  el('suggestion').textContent='Frame '+row.frame+' · '+second(row.time_ms)
+  el('details').textContent=row.boxes.length+' proposed boxes · '+bundle.manifest.model
+  photo=new Image();photo.onload=draw;photo.src='/sba/image/'+session+'/'+row.frame;draw()
+ }else{
+  el('suggestion').textContent=row.event_type
+  el('details').textContent=['Shot '+row.shot_id,second(row.start_time_ms),row.ball_id,row.pocket_id,row.evidence].filter(Boolean).join(' · ')
+  el('clip').pause();el('clip').currentTime=Math.max(0,row.start_time_ms/1000-1.5)
+  el('pick').value=prior?.decision||row.event_type
+ }
+}
+function show(which){
+ mode=which;items=bundle[mode]
+ const f=mode==='frames'
+ el('clip').pause();el('clip').hidden=f;el('eventEdit').hidden=f;canvas.hidden=!f;el('editing').hidden=!f
+ for(const k of ['frames','events'])el(k).setAttribute('aria-pressed',k===mode)
+ el('range').max=Math.max(0,items.length-1)
+ options('item',items.map((r,i)=>(i+1)+' · '+(f?second(r.time_ms):second(r.start_time_ms)+' '+r.event_type)))
+ render(0)
+}
+async function load(){
+ session=el('sessions').value;bundle=await request('session/'+session)
+ const m=bundle.manifest
+ el('info').textContent=m.match_id+' · '+m.split+' · '+m.width+' × '+m.height+' · '+m.source_fps.toFixed(2)+' FPS · '+m.frames+' analyzed samples'
+ options('classes',m.classes);el('clip').src='/sba/video/'+session;show('frames')
+}
+const xy=e=>{const rect=canvas.getBoundingClientRect();return [(e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height].map(v=>Math.min(1,Math.max(0,v)))}
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);anchor=xy(e)}
+canvas.onpointermove=e=>{if(!anchor)return;const [x,y]=xy(e);draw();ctx.strokeStyle='orange';ctx.strokeRect(anchor[0]*1920,anchor[1]*1080,(x-anchor[0])*1920,(y-anchor[1])*1080)}
+canvas.onpointerup=e=>{
+ if(!anchor)return
+ const [x,y]=xy(e),[a,b]=anchor;anchor=null
+ if(Math.abs(x-a)>.002&&Math.abs(y-b)>.002){
+  boxes.push({class:el('classes').value,bbox:[Math.min(x,a),Math.min(y,b),Math.max(x,a),Math.max(y,b)]});selected=boxes.length-1
+ }else selected=boxes.findLastIndex(({bbox:[l,t,r,b]})=>x>=l&&x<=r&&y>=t&&y<=b)
+ draw()
+}
+el('remove').onclick=()=>{if(selected>=0)boxes.splice(selected,1);selected=-1;draw()}
+el('reset').onclick=()=>{boxes=structuredClone(items[index].boxes);selected=-1;draw()}
+el('item').onchange=e=>render(e.target.selectedIndex);el('range').oninput=e=>render(+e.target.value)
+el('next').onclick=()=>render(index+1);el('prev').onclick=()=>render(index-1)
+for(const k of ['frames','events'])el(k).onclick=()=>show(k)
+for(const [button,status] of Object.entries({accept:'ACCEPTED',reject:'REJECTED',correct:'CORRECTED'})){
+ el(button).onclick=async()=>{
+  const item=key(items[index]),store=bundle
+  try{
+   const review=await request('review/'+session,{item,status,decision:mode==='frames'?boxes:el('pick').value})
+   store.reviews[item]=review
+   if(bundle===store&&key(items[index])===item)render(index+1)
+  }catch(e){el('notice').textContent=e.message}
+ }
+}
+el('sessions').onchange=load
+request('sessions').then(data=>{
+ options('sessions',data.sessions);options('pick',Object.values(data.profile.labels).flat())
+ if(!data.sessions.length){el('actions').hidden=true;el('notice').textContent='Prepare a single-camera replay first.';return}
+ return load()
+}).catch(e=>el('notice').textContent=e.message)
+</script></body></html>

@@ -45,6 +45,7 @@ HERE = {
     "access.operator", "access.remove_operator", "access.devices", "access.device", "access.link",
     "ai_stats.ai_stats", "ai_stats.state", "desk.set_vdo", "desk.receive", "desk.advice", "desk.training_info",
     "desk.training_status", "desk.start_training", "status", "dataset", "start", "legacy_dashboard", "frame", "api_control",
+    "desk.recording", "sba.index", "sba.sessions", "sba.session_data", "sba.image", "sba.video", "sba.review",
 }
 
 

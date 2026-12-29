@@ -60,7 +60,7 @@ async function see(facts = {}, finish = true) {
   const id = 'c' + ++shots
   await feed({ pending: true, capture_id: id, time: shots * 3, kit: null, aim: null, source: 'Camera' })
   if (finish) await feed({ capture_id: id, kind: 'Auto', source: 'Camera', pots: [], scratch: false, first: null, rails: null, time: shots * 3, duration: 2, estimated: !!facts.first, ...facts })
-  await page.waitForFunction(id => deskQueue.some(q => q.id === id), id)
+  await page.waitForFunction(([id, done]) => deskQueue.some(q => q.id === id && (!done || !q.pending)), [id, finish])
   return id
 }
 
@@ -212,14 +212,19 @@ async function fewTaps() {
 }
 
 // ------------------------------------------------ the three QA cycles
-async function normal() {
+async function throughSetup(rules) {
   await go('setup'); await page.selectOption('#mode', 'Recording'); await page.selectOption('#src', CLEAN)
   const next = () => page.click('#forward')
   await next(); await next(); await next(); await next(); await page.uncheck('#autoAssign'); await next()
   for (const [i, n] of [[0, 'Ana'], [1, 'Ben']]) await page.locator('#roster .name').nth(i).fill(n)
   await next(); await page.check('#confirmed'); await next(); await page.selectOption('#opening', 'Break · Team A')
+  if (rules) await page.selectOption('#ruleset', rules)
+  if (rules && PICTURES) await page.screenshot({ path: join(PICTURES, 'rules.png') })
   await page.uncheck('#arm'); await next(); await next(); await next(); await next()
   await until(async () => (await state()).status === 'Tracking', 'the match from the setup pages')
+}
+async function normal() {
+  await throughSetup()
   await page.locator('#liveDesk').waitFor()
   T('QA1-01', 'Start a match in the setup pages', (await score()) === '0-0' && (await atTable()) === 'Ana', await text('#board'))
   await confirm({ pots: [3], first: 1, rails: 5 })
@@ -234,7 +239,7 @@ async function normal() {
   const [file] = await Promise.all([page.waitForEvent('download'), page.click('#export')])
   T('QA1-06', 'Excel report', readFileSync(await file.path()).subarray(0, 2).toString() === 'PK', '')
   T('QA1-07', 'Log on screen agrees with the match', await page.locator('#log details').count() === (await state()).match.shots.length, '')
-  await go('players'); await page.click('#library button:has-text("Ben")'); await page.waitForFunction(() => $('career').innerText.includes('balls'))
+  await go('players'); await page.locator('#library button:has-text("Ben")').last().click(); await page.waitForFunction(() => $('career').innerText.includes('balls'))
   T('QA1-08', 'Career totals', /1 racks .* 8 balls/.test(await text('#career')), await text('#career'))
   const cast = await page.context().newPage(); await cast.goto(URL_ + '/desk/broadcast'); await cast.getByText('Ben').first().waitFor()
   T('QA1-09', 'Broadcast shows the match', /ben/i.test(await cast.innerText('body')), ''); await cast.close()
@@ -303,6 +308,53 @@ async function failure() {
   T('QA3-10', 'Restored, and both are listed', await page.locator('[data-report]').count() >= 2, '')
 }
 
+// ------------------------------------------------ the SBA 1.2 choice (singles, starts off)
+async function sba() {
+  const names = sel => page.locator(sel).allInnerTexts().then(a => a.join(','))
+  await start({ break_start: false, profile: 'SBA-1.2' })
+  await page.waitForFunction(() => match?.profile === 'SBA-1.2') // the last match can look the same
+  T('SBA-1', 'By hand the result has to be chosen', await names('#padKinds button') === 'Miss,Safety,No attempt,Scratch,Foul…' && await page.locator(SAVE).isDisabled(), await names('#padKinds button'))
+  await fits('SBA nothing waiting')
+  await tap(pad(1)); T('SBA-2', 'With a ball down it is no foul or a foul', await names('#padKinds button') === 'No foul,Scratch,Foul…' && (await text(SAVE)) === 'Save pot 1', [await names('#padKinds button'), await text(SAVE)])
+  await saves(SAVE)
+  await see({ first: 2, rails: 0, estimated: true }); await fits('SBA no ball went down')
+  const before = (await state()).match.revision
+  await page.waitForFunction(() => Date.now() - shownAt > 600); await page.keyboard.press('Enter'); await wait(200)
+  T('SBA-3', 'A call without a pot cannot be confirmed blindly', !(await page.locator(call('confirm')).count()) && (await state()).match.revision === before && !(await text('#calls')).includes('Possible foul'), await text('#calls'))
+  taps = 0; await saves(kind('Miss'), call('save'))
+  let row = (await state()).match.shots.at(-1)
+  T('SBA-4', 'Miss in 2 taps', row.result === 'Miss' && taps === 2, [row.result, taps])
+  await see({ pots: [3], first: 3, estimated: true })
+  T('SBA-5', 'It says what it saw and calls no foul', (await text('#calls')).includes('possible wrong first ball') && await shown(call('confirm')), await text('#calls'))
+  await tap(ball(3)); T('SBA-6', 'Taking the ball away asks for the result again', !(await page.locator(call('save')).count()), await text('#callActions'))
+  await saves(ball(3), call('save'))
+  row = (await state()).match.shots.at(-1); T('SBA-7', 'And back is a pot', row.result === 'Pot' && row.balls === '3', row.result)
+  await see({ pots: [9], scratch: true, first: 2 }); await fits('SBA scratch with the 9')
+  T('SBA-8', 'The button says that the 9 goes back', (await text(call('confirm'))).includes('9 goes back'), await text(call('confirm')))
+  await saves(call('confirm'))
+  T('SBA-9', 'The 9 is back', (await state()).match.remaining.includes(9), (await state()).match.remaining)
+  await tap(pad(9)); await tap(padKind('Scratch'))
+  T('SBA-10', 'The same by hand', (await text(SAVE)).includes('9 goes back'), await text(SAVE))
+  await saves(SAVE)
+  await tap('#recent [data-edit]'); T('SBA-11', 'An earlier shot opens with its own result', await page.locator(padKind('Scratch')).getAttribute('aria-pressed') === 'true', await names('#padKinds button')); await tap('#cancelForm')
+  await see({ first: 2, fallback: true }); T('SBA-12', 'It says when the player camera was away', (await text('#calls')).includes('player camera was away'), await text('#calls'))
+  await feed({ metrics: { ...METRICS, fallback: true } }); await page.locator('#notices p').first().waitFor()
+  await fits('player camera away'); await feed({ metrics: METRICS }); await saves(kind('No attempt'), call('save'))
+  await start({ profile: 'SBA-1.2' }); await see({ rails: 5 })
+  T('SBA-13', 'A break is never a safety', !(await page.locator(kind('Safety')).count()) && await shown(kind('Miss')), await names('#calls [data-kind]'))
+  await fits('SBA break without a pot'); await saves(kind('Miss'), call('save'))
+  T('SBA-14', 'The match says which rules it uses', (await page.locator('#raceTo').textContent()).includes('SBA 1.2'), '')
+  await halt()
+  const pick = await page.evaluate(() => {
+    const seen = [], note = () => { openingUI(); seen.push([$('ruleset').value, $('ruleset').disabled, $('ruleText').textContent.includes('trial rules')]) }
+    note(); $('ruleset').value = 'SBA-1.2'; note(); $('format').selectedIndex = 1; note(); $('format').selectedIndex = 0; note()
+    return JSON.stringify(seen)
+  })
+  T('SBA-15', 'Off at first, only for singles', pick === JSON.stringify([['', false, false], ['SBA-1.2', false, true], ['', true, false], ['', false, false]]), pick)
+  await throughSetup('SBA-1.2')
+  T('SBA-16', 'Chosen on the setup page', (await state()).match.profile === 'SBA-1.2', (await state()).match.profile)
+}
+
 const browser = await chromium.launch({ channel: 'msedge' })
 try {
   await boot()
@@ -311,7 +363,7 @@ try {
   page.on('pageerror', e => T('page', 'no script errors', false, e.message))
   page.on('dialog', d => d.accept())
   await page.goto(URL_); await page.locator('#sections').waitFor(); await go('live')
-  for (const [name, run] of [['One screen', oneScreen], ['Taps', fewTaps], ['Normal match', normal], ['Complex play', complex], ['Failure and recovery', failure]].filter(p => ONLY.test(p[0])))
+  for (const [name, run] of [['One screen', oneScreen], ['Taps', fewTaps], ['Normal match', normal], ['Complex play', complex], ['Failure and recovery', failure], ['SBA rules', sba]].filter(p => ONLY.test(p[0])))
     await part(name, async () => { if (await page.locator('[data-page=live]').count()) await go('live'); await run() })
 } finally {
   await browser.close(); await kill()

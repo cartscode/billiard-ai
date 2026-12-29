@@ -92,7 +92,7 @@ dialog{background:#101e29;color:#eef8fa;border:1px solid #31505b;border-radius:1
 <p>Turn off to pick profiles yourself and use the Sharks turn order. Triangle detection works in both modes.</p>
 <div class="row top" id="samples"></div><datalist id="detected"></datalist><div id="roster"></div>
 <label class="tick top" id="armLabel"><input id="arm" type="checkbox" checked onchange="openingUI()">Start when the triangle lifts</label><p id="armNote" class="top">Use the overhead view for racking. Confirm player names before the triangle lifts. Start manually if the rack is already clear.</p>
-<div class="row top"><label class="grow">Opening shot<select id="opening" onchange="openingUI()"><option>Auto · A if unclear</option><option>Break · Team A</option><option>In progress</option></select></label><label>Race to<input id="race" type="number" min="1" max="25" step="1" value="13"></label><button class="primary" id="start" onclick="launch('start')">Start match</button></div><button class="top" id="resume" hidden onclick="launch('resume')">Attach feed to current match</button>
+<div class="row top"><label class="grow">Opening shot<select id="opening" onchange="openingUI()"><option>Auto · A if unclear</option><option>Break · Team A</option><option>In progress</option></select></label><label>Rules<select id="ruleset" onchange="openingUI()"><option value="">Usual 9-ball</option><option value="SBA-1.2">SBA 1.2 trial, singles</option></select></label><label>Race to<input id="race" type="number" min="1" max="25" step="1" value="13"></label><button class="primary" id="start" onclick="launch('start')">Start match</button></div><button class="top" id="resume" hidden onclick="launch('resume')">Attach feed to current match</button>
 </details>
 <article><h2>Rack history</h2><div id="racks" class="top scroll"><p>Waiting for the first rack.</p></div></article>
 <p>Camera calls wait for your decision and never change the public score by themselves. First movement estimates contact. Missing rail evidence needs review. Safety intent and push-outs require a declaration.</p>
@@ -246,6 +246,10 @@ function sourceUI(){
  return
  }
  $('feeds').innerHTML=n===2?'':n===0?'<label class="top">Table recording<select id="src">'+opts+'</select></label><div class="two top"><label>Second angle<select id="extra">'+opt('','Single feed')+opts+'</select></label><label>Start in seconds<input type="number" min="0" value="0" id="offset"></label></div>':'<div class="two top"><label>Table camera number<input id="src" type="number" min="0" placeholder="Choose a picture above"></label><label>Players camera number<input id="extra" type="number" min="0" placeholder="Optional"></label></div>';
+ if(n===0){
+  $('feeds').insertAdjacentHTML('beforeend','<label class="top" id="addRecording">Add a recording from this computer<input type="file" id="recording" accept=".mp4,.avi,.mkv,.mov"></label><p id="uploadStatus" role="status"></p>')
+  $('recording').onchange=e=>addRecording(e.target);uploadUI()
+ }
  $('scan').hidden=n===2
 }
 function frameURL(x,depth=0){
@@ -361,7 +365,7 @@ function launch(op){
  if(document.querySelector('.person input[type=file]:disabled'))return error('Wait for the portrait upload to finish')
  if(!sources.length&&$('mode').selectedIndex!==2)return error('Choose a feed or manual scoring')
  const players=[...document.querySelectorAll('.person')].map(playerData)
- const data={...deskGuide?.payload(),players,auto_assign:$('autoAssign').checked,arm:isArmed(),sources,live:$('mode').selectedIndex===1,start:Number($('offset')?.value||0),break_start:$('opening').selectedIndex!==2,auto_break:!$('opening').selectedIndex,race_to:Number($('race').value)}
+ const data={...deskGuide?.payload(),players,auto_assign:$('autoAssign').checked,arm:isArmed(),sources,live:$('mode').selectedIndex===1,start:Number($('offset')?.value||0),break_start:$('opening').selectedIndex!==2,auto_break:!$('opening').selectedIndex,race_to:Number($('race').value),profile:$('ruleset').value}
  if(op==='start'&&deskGuide)return deskGuide.start(data)
  if(op==='start'&&canLock){
    if(data.auto_assign&&sources.length&&scanKey!==scanSource(sources))op='scan'
@@ -373,7 +377,7 @@ function launch(op){
 function table(rows,cols){return '<div class="scroll"><table><thead><tr>'+cols.map(([k,n])=>'<th>'+esc(n)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+cols.map(([k])=>'<td>'+esc(r[k]??'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
 function render(m,archive){
  let finished=m.winner!=null,players=m.players
- renderPhase(m,archive);$('board').hidden=false;$('raceTo').textContent='Race to '+m.race_to;$('title').textContent=finished?'Team '+('AB'[m.winner])+' wins':archive?'Match history':'Match details'
+ renderPhase(m,archive);$('board').hidden=false;$('raceTo').textContent='Race to '+m.race_to+(m.profile==='SBA-1.2'?' / SBA 1.2 rules':'');$('title').textContent=finished?'Team '+('AB'[m.winner])+' wins':archive?'Match history':'Match details'
  $('board').innerHTML=[0,1].map(i=>'<div class="side"><div><small class="'+(i===m.current%2?'on':'')+'">Team '+'AB'[i]+'</small><h2>'+players.filter((p,j)=>j%2===i).map(p=>esc(p.name)).join(' / ')+'</h2></div><strong>'+m.score[i]+'</strong></div>').join('<div class="center"><div><small>'+esc(phaseName(m))+' · Race to '+m.race_to+'</small><h2>Rack '+m.rack+'</h2></div>'+(canPlay(m)&&!archive?'<button id="startNow" class="primary" onclick="act(\'play\')">Start now</button>':'')+'</div>')
  $('controls').hidden=archive;$('undo').hidden=archive||!m.shots.length&&!m.edits.length;$('export').hidden=false;$('export').href='/desk/excel/'+m.key;
  $('summary').innerHTML=finished?'<small class="on">Match complete</small><h2>'+esc(sideName(m,m.winner))+' wins</h2>':'<small class="on">'+(m.breaking?'Break':'At the table')+'</small><h2>'+esc(players[m.current].name)+'</h2><p>Lowest ball '+m.remaining[0]+' · Consecutive fouls '+m.streak.join(' / ')+'</p><b class="warn">'+(m.hand?'Ball in hand'+(m.shots.at(-1)?.respot?' · Respot the 9':''):m.choice?'Play or pass back':m.push_pending?'Push-out declared':m.shots.at(-1)?.respot?'Respot the 9':'')+'</b>'
@@ -384,7 +388,7 @@ function render(m,archive){
  const recent=m.shots.at(-1)
  $('shotBrief').textContent=recent?['Shot '+m.shots.length,recent.player,recent.result,recent.balls?'Potted '+recent.balls:'',recent.review?'Review '+recent.review:'','On table '+m.remaining.join(' · ')].filter(Boolean).join('  /  '):'Waiting for the first shot'
  const openShots=new Set([...$('log').querySelectorAll('details[open]')].map(row=>row.dataset.shot))
- const shotFields=Object.entries({number:'#',rack:'Rack',time:'Time (s)',player:'Player',shot:'Shot',result:'Result',foul:'Foul',lowest:'Lowest',balls:'Pots',pocket_details:'Pocket entry',review:'Review',source:'Basis',first:'First',rails:'Rails',respot:'Respot 9',team:'Team',id:'Player ID',jersey:'Jersey',identifier:'Identifier',seconds:'Wait (s)',aim:'Aim (s)',ball_in_hand:'Ball in hand',score_after:'Score',next_player:'Next player',recorded_at:'Recorded at',duration:'Shot duration (s)',confidence:'Mean ball confidence (%)',score_before:'Score before',reviewed:'Operator reviewed',status:'Decision',revision:'Public since revision',origin:'Recorded from',model:'Ball model'})
+ const shotFields=Object.entries({number:'#',rack:'Rack',time:'Time (s)',player:'Player',shot:'Shot',result:'Result',foul:'Foul',lowest:'Lowest',balls:'Pots',events:'What happened',pocket_details:'Pocket entry',review:'Review',source:'Basis',first:'First',rails:'Rails',respot:'Respot 9',team:'Team',id:'Player ID',jersey:'Jersey',identifier:'Identifier',seconds:'Wait (s)',aim:'Aim (s)',ball_in_hand:'Ball in hand',score_after:'Score',next_player:'Next player',recorded_at:'Recorded at',duration:'Shot duration (s)',confidence:'Mean ball confidence (%)',score_before:'Score before',reviewed:'Operator reviewed',status:'Decision',revision:'Public since revision',origin:'Recorded from',model:'Ball model'})
  $('log').innerHTML=m.shots.length?[...m.shots].reverse().map((r,i)=>{
    const number=r.number??m.shots.length-i
    const time=r.time==null?'':Number(r.time).toFixed(1)+' s'
@@ -448,7 +452,7 @@ async function refresh(){
  matchShirts()
  }
  }
- deskState=s;deskGuide?.update(s);accessBar(s);match=s.match;let sig=JSON.stringify(match)+id;if(match&&sig!==prev){render(match,!!id);prev=sig}
+ deskState=s;deskGuide?.update(s);accessBar(s);uploadUI();match=s.match;let sig=JSON.stringify(match)+id;if(match&&sig!==prev){render(match,!!id);prev=sig}
  renderCalls(s,!!id)
  }catch(e){$('status').textContent='Connection unavailable'}finally{busy=false}
 }
@@ -460,9 +464,24 @@ async function post(path,body){
 async function applyLink(){
  try{const r=await post('vdo',{url:$('link').value});stream=r.view;$('link').value=originV+'/?view='+stream;sourceUI()}catch(e){error(e.message)}
 }
+function uploadUI(){if($('addRecording'))$('addRecording').hidden=!!deskState?.simulation||deskState?.access?.here===false}
+async function addRecording(input){
+ const file=input.files[0],note=$('uploadStatus');if(!file)return
+ input.disabled=true;note.textContent='Copying '+file.name+'…'
+ try{
+  const r=await readJSON(await fetch('/desk/recording?name='+encodeURIComponent(file.name),{method:'POST',headers:{'X-Desk':'recording'},body:file}))
+  if(r.error)throw Error(r.error)
+  videos.push(r.name);for(const id of ['src','extra'])$(id)?.add(new Option(r.name,r.name))
+  note.textContent='Added as '+r.name+'. Now choose it above.';if(typeof findSources==='function')findSources()
+ }catch(e){note.textContent='';error(e.message)}finally{input.disabled=false;input.value=''}
+}
 function isArmed(){return $('arm').checked&&$('mode').selectedIndex!==2&&$('opening').selectedIndex!==2}
+const USUAL='<b>Winner breaks</b><p>Lowest ball first. On a dry break, four object balls must reach a rail. After a legal break a push-out is available. Fouls give ball in hand. Three consecutive fouls lose the rack. Respot the 9 on a foul or push-out.</p><p>Camera calls wait until you confirm them. Safeties and misses are separate.</p>'
 function openingUI(){
  $('armLabel').hidden=$('mode').selectedIndex===2||$('opening').selectedIndex===2
+ $('ruleset').disabled=$('format').selectedIndex!==0;if($('ruleset').disabled)$('ruleset').value=''
+ const sba=!!$('ruleset').value
+ if($('ruleText'))$('ruleText').innerHTML=sba?'<b>SBA 1.2 trial rules</b><p>Winner breaks. No push-out, and three fouls in a row do not lose the rack. Only a shot you call a miss lowers the pot percentage. When no ball goes down, you choose miss, safety or no attempt. These rules are not official yet.</p>':USUAL
  $('armNote').hidden=!isArmed();$('start').textContent=isArmed()?'Arm match':'Start match'
 }
 function playerData(el){

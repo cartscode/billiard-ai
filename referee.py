@@ -2,6 +2,8 @@
 
 RACE = 13  # racks to win, unless the match says otherwise
 
+from sba_policy import PROFILE, reasons, timeline
+
 FOULS = [
     "Scratch",
     "Wrong first ball",
@@ -45,6 +47,8 @@ def score(match):
     turn = 0
     rack = 1
     left = set(range(1, 10))
+    strict = match.get("profile") == PROFILE
+    held = False
     rows = []
     racks = []
     hand = push = choice = False
@@ -71,7 +75,10 @@ def score(match):
             f"{name.replace('_ball', '')} – {location.replace('_', ' ')} ({ts:.2f}s)"
             for name, (location, ts) in entries.items()
         )
-        if e.get("pending"):
+        flags = reasons(e, breaking) if strict else []
+        if e.get("pending") or flags or held:
+            queued = held
+            held = held or strict
             rows.append(
                 dict(
                     number=len(rows) + 1,
@@ -92,11 +99,25 @@ def score(match):
                     ),
                     pocket_details=details,
                     respot=False,
-                    result="Unconfirmed",
-                    review="Awaiting outcome",
-                    source="Camera",
+                    result="Queued"
+                    if queued
+                    else "Pending review"
+                    if flags
+                    else "Unconfirmed",
+                    review="Resolve earlier shot first"
+                    if queued
+                    else ", ".join(flags) or "Awaiting outcome",
+                    review_id=e.get("capture_id"),
+                    blocked=True,
+                    actionable=bool(flags and not queued and not e.get("pending")),
+                    proposed=e.get("pots", []),
+                    clip=e.get("clip"),
+                    clip_times=e.get("clip_times", []),
+                    source=e.get("source", "Camera"),
                     aim=e.get("aim"),
-                    capture_id=e["capture_id"],
+                    capture_id=e.get("capture_id")
+                    if e.get("pending") and not queued
+                    else None,
                 )
             )
             continue
@@ -118,7 +139,7 @@ def score(match):
         uncertain = []
         if e.get("scratch"):
             foul = "Scratch"
-        if not foul and not out and kind != "Legal":
+        if not strict and not foul and not out and kind != "Legal":
             if first == -1:
                 foul = "No contact"
             elif first and first != low:
@@ -149,6 +170,8 @@ def score(match):
             uncertain.append("estimated rails")
         if e.get("mismatch"):
             uncertain.append("turn order")
+        if strict and kind == "Auto" and first and first != low:
+            uncertain.append("possible wrong first ball")
         legal = not foul and not out
         made = legal and bool(pots)
         respot = 9 in pots and not legal
@@ -159,8 +182,11 @@ def score(match):
             st["shots"] += 1
             st["pots"] += int(made)
             st["balls"] += len(pots) if made else 0
-            st["misses"] += int(not made and not foul and kind != "Safety")
-            st["pot_pct"] = round(st["pots"] * 100 / st["shots"], 1)
+            st["misses"] += int(
+                kind == "Miss" if strict else not made and not foul and kind != "Safety"
+            )
+            attempts = st["pots"] + st["misses"] if strict else st["shots"]
+            st["pot_pct"] = round(st["pots"] * 100 / max(1, attempts), 1)
             st["safeties"] += int(kind == "Safety" and not foul)
             st["combos"] += int(
                 made and bool(first) and any(b != first for b in pots) and not breaking
@@ -184,10 +210,11 @@ def score(match):
             runs[p] += len(pots)
             st["best_run"] = max(runs[p], st["best_run"])
         clean = clean and made
-        win = 1 - team if streak[team] >= 3 else team if legal and 9 in pots else None
+        three = not strict and streak[team] >= 3
+        win = 1 - team if three else team if legal and 9 in pots else None
         reason = (
             "Three fouls"
-            if streak[team] >= 3
+            if three
             else "Golden break"
             if breaking and win is not None
             else "Legal nine"
@@ -223,6 +250,8 @@ def score(match):
                     if made
                     else kind
                     if kind == "Safety"
+                    else "Legal no pocket"
+                    if strict and kind != "Miss"
                     else "Miss"
                 ),
                 review="" if e.get("reviewed") else ", ".join(uncertain),
@@ -240,7 +269,7 @@ def score(match):
         next_up[team] = (p + 2) % len(players)
         turn = team if made else 1 - team
         hand = bool(foul)
-        push = breaking and legal
+        push = breaking and legal and not strict
         choice = out and not foul
         breaking = False
         if win is not None:
@@ -274,6 +303,10 @@ def score(match):
             ball_in_hand=hand,
         )
     for row in rows:
+        if strict:
+            row["events"] = " · ".join(
+                timeline(row, match["events"][row["event_index"]])
+            )
         player = players[row.pop("slot")]
         row.update(
             photo=player.get("photo", ""),

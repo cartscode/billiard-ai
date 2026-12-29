@@ -1,0 +1,263 @@
+{
+  "training": [
+    {
+      "cycle": 1,
+      "added": "darker",
+      "epochs": 30,
+      "lr": 0.001,
+      "original_crops": 560,
+      "examples": 1120,
+      "kit": {
+        "start_loss": 0.19832433760166168,
+        "end_loss": 0.11655747890472412
+      },
+      "aim": {
+        "start_loss": 0.34849607944488525,
+        "end_loss": 0.3124696910381317
+      },
+      "sha256": "9559142307a98bd17ccd22217f218dc7bbeb562a110a396459ed7f597007f2f0"
+    },
+    {
+      "cycle": 2,
+      "added": "mirror",
+      "epochs": 30,
+      "lr": 0.0006,
+      "original_crops": 560,
+      "examples": 1680,
+      "kit": {
+        "start_loss": 0.12141191214323044,
+        "end_loss": 0.09331628680229187
+      },
+      "aim": {
+        "start_loss": 0.31691986322402954,
+        "end_loss": 0.30219513177871704
+      },
+      "sha256": "e47215995b7a421055340e97eb4c491dd4a207b78f6bde9e09b8708f68dd7f69"
+    },
+    {
+      "cycle": 3,
+      "added": "shadow",
+      "epochs": 30,
+      "lr": 0.00035,
+      "original_crops": 560,
+      "examples": 2240,
+      "kit": {
+        "start_loss": 0.09043671935796738,
+        "end_loss": 0.07827164977788925
+      },
+      "aim": {
+        "start_loss": 0.3043465316295624,
+        "end_loss": 0.296993225812912
+      },
+      "sha256": "6396d88e0c548b077762d8384bab37754c794ce2d3d926c1e8fdc4853333647e"
+    }
+  ],
+  "holdout": {
+    "val": {
+      "arena-players.pt": {
+        "n": 177,
+        "correct_kit": 169,
+        "correct_aim": 172,
+        "staff_as_player": 2
+      },
+      "cycle-1.pt": {
+        "n": 177,
+        "correct_kit": 168,
+        "correct_aim": 171,
+        "staff_as_player": 2
+      },
+      "cycle-2.pt": {
+        "n": 177,
+        "correct_kit": 165,
+        "correct_aim": 171,
+        "staff_as_player": 2
+      },
+      "cycle-3.pt": {
+        "n": 177,
+        "correct_kit": 165,
+        "correct_aim": 172,
+        "staff_as_player": 2
+      }
+    },
+    "test": {
+      "arena-players.pt": {
+        "n": 334,
+        "correct_kit": 306,
+        "correct_aim": 301,
+        "staff_as_player": 4
+      },
+      "cycle-1.pt": {
+        "n": 334,
+        "correct_kit": 307,
+        "correct_aim": 305,
+        "staff_as_player": 5
+      },
+      "cycle-2.pt": {
+        "n": 334,
+        "correct_kit": 305,
+        "correct_aim": 307,
+        "staff_as_player": 5
+      },
+      "cycle-3.pt": {
+        "n": 334,
+        "correct_kit": 299,
+        "correct_aim": 305,
+        "staff_as_player": 5
+      }
+    }
+  },
+  "benchmark": [
+    {
+      "model": "9ball-racks.pt",
+      "cycle": 1,
+      "frames": 30,
+      "fps": 21.11,
+      "device": "NVIDIA GeForce RTX 4060 Laptop GPU"
+    },
+    {
+      "model": "9ball-racks.pt",
+      "cycle": 2,
+      "frames": 30,
+      "fps": 20.7,
+      "device": "NVIDIA GeForce RTX 4060 Laptop GPU"
+    },
+    {
+      "model": "9ball-racks.pt",
+      "cycle": 3,
+      "frames": 30,
+      "fps": 20.65,
+      "device": "NVIDIA GeForce RTX 4060 Laptop GPU"
+    },
+    {
+      "model": "9ball-full60.pt",
+      "cycle": 1,
+      "frames": 30,
+      "fps": 20.5,
+      "device": "NVIDIA GeForce RTX 4060 Laptop GPU"
+    },
+    {
+      "model": "9ball-full60.pt",
+      "cycle": 2,
+      "frames": 30,
+      "fps": 21.14,
+      "device": "NVIDIA GeForce RTX 4060 Laptop GPU"
+    },
+    {
+      "model": "9ball-full60.pt",
+      "cycle": 3,
+      "frames": 30,
+      "fps": 19.79,
+      "device": "NVIDIA GeForce RTX 4060 Laptop GPU"
+    },
+    {
+      "model": "9ball-reviewed.pt",
+      "cycle": 1,
+      "frames": 30,
+      "fps": 21.07,
+      "device": "NVIDIA GeForce RTX 4060 Laptop GPU"
+    },
+    {
+      "model": "9ball-reviewed.pt",
+      "cycle": 2,
+      "frames": 30,
+      "fps": 21.14,
+      "device": "NVIDIA GeForce RTX 4060 Laptop GPU"
+    },
+    {
+      "model": "9ball-reviewed.pt",
+      "cycle": 3,
+      "frames": 30,
+      "fps": 21.11,
+      "device": "NVIDIA GeForce RTX 4060 Laptop GPU"
+    }
+  ],
+  "replays": [
+    {
+      "metrics": {
+        "top": 0,
+        "side": 0,
+        "unknown": 0,
+        "analyzed": 220,
+        "six_pockets": 220,
+        "cue": 220,
+        "shots": 1,
+        "balls": 6,
+        "pockets": 6,
+        "capture_fps": 59.94,
+        "inference_fps": 13.9,
+        "tracking_fps": 13.9,
+        "fallback": false,
+        "model": "9ball-racks.pt",
+        "skew_ms": null,
+        "view": "fixed",
+        "interrupted": 0,
+        "frames": 220,
+        "ready": true,
+        "fps": 13.9,
+        "target": 20,
+        "device": "GPU 0"
+      },
+      "start": 225.95,
+      "entry": "3 \u2013 top middle (226.20s)",
+      "review": "verify shooter, first contact unverified"
+    },
+    {
+      "metrics": {
+        "top": 0,
+        "side": 0,
+        "unknown": 0,
+        "analyzed": 220,
+        "six_pockets": 220,
+        "cue": 220,
+        "shots": 1,
+        "balls": 6,
+        "pockets": 6,
+        "capture_fps": 59.94,
+        "inference_fps": 11.1,
+        "tracking_fps": 11.1,
+        "fallback": false,
+        "model": "9ball-full60.pt",
+        "skew_ms": 1,
+        "view": "fixed",
+        "interrupted": 0,
+        "frames": 220,
+        "ready": true,
+        "fps": 11.1,
+        "target": 20,
+        "device": "GPU 0"
+      },
+      "start": 226.0,
+      "entry": "3 \u2013 top middle (226.20s)",
+      "review": "verify shooter, first contact unverified"
+    },
+    {
+      "metrics": {
+        "top": 0,
+        "side": 0,
+        "unknown": 0,
+        "analyzed": 220,
+        "six_pockets": 220,
+        "cue": 220,
+        "shots": 1,
+        "balls": 6,
+        "pockets": 6,
+        "capture_fps": 59.94,
+        "inference_fps": 13.7,
+        "tracking_fps": 13.7,
+        "fallback": false,
+        "model": "9ball-reviewed.pt",
+        "skew_ms": null,
+        "view": "fixed",
+        "interrupted": 0,
+        "frames": 220,
+        "ready": true,
+        "fps": 13.7,
+        "target": 20,
+        "device": "GPU 0"
+      },
+      "start": 225.95,
+      "entry": "3 \u2013 top middle (226.20s)",
+      "review": "verify shooter, first contact unverified"
+    }
+  ]
+}

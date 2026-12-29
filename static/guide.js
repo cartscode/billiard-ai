@@ -45,8 +45,8 @@ async function openGuide(){
  card.append($('mode').closest('.two'),$('linkBox'),make('picker','<div class="row spread"><b>Which picture is the table?</b><button id="findSources">Find cameras</button></div><p id="pickNote" role="status"></p><div id="pictures"></div>'),$('feeds'))
  detect.append($('scan').parentElement,$('scantext'),$('autoAssign').parentElement,$('autoAssign').parentElement.nextElementSibling||make('scanNote'),$('samples'),$('detected'))
  rosterBlock.append($('roster'))
- rules.append($('armLabel'),$('armNote'),$('opening').parentElement,$('race').parentElement)
- rules.insertAdjacentHTML('beforeend','<div class="readout"><b>Winner breaks</b><p>Lowest ball first. On a dry break, four object balls must reach a rail. After a legal break a push-out is available. Fouls give ball in hand. Three consecutive fouls lose the rack. Respot the 9 on a foul or push-out.</p><p>Camera calls wait until you confirm them. Safeties and misses are separate.</p></div>')
+ rules.append($('armLabel'),$('armNote'),$('opening').parentElement,$('ruleset').parentElement,$('race').parentElement)
+ rules.insertAdjacentHTML('beforeend','<div class="readout" id="ruleText"><b>Winner breaks</b><p>Lowest ball first. On a dry break, four object balls must reach a rail. After a legal break a push-out is available. Fouls give ball in hand. Three consecutive fouls lose the rack. Respot the 9 on a foul or push-out.</p><p>Camera calls wait until you confirm them. Safeties and misses are separate.</p></div>')
  const oldSetupNotice=make('setupShortcut','<button class="primary" id="prepare">Open match setup</button>')
  source.replaceChildren(form[0],$('feedBusy'),oldSetupNotice)
  source.open=false
@@ -216,7 +216,7 @@ async function openGuide(){
     case 7:target.append(rules);openingUI();break
     case 8:visual.open=true;target.append(graphics,visual);designPreview();break
     case 9:
-      final.innerHTML='<div class="readout"><b>'+esc($('mode').value)+' · '+esc($('format').value)+'</b><p>'+esc([controls.venue.value,controls.tableName.value].filter(Boolean).join(' · '))+'</p><p>'+ (manual()?'Operator scoring':esc(values().model)+' · '+values().fps+' FPS target · '+esc(values().device))+'</p><p>'+(manual()?'No camera required':report()?'Setup check: '+LEVEL[report().level][1].toLowerCase():'Setup check skipped')+' · '+(points&&calSource===sourceId()?'Six pockets calibrated':'Automatic pocket calibration')+'</p><p>Race to '+esc($('race').value)+' · '+esc($('opening').value)+' · '+(isArmed()?'Triangle start':'Immediate start')+'</p></div>'+playerSummary(playerRows())
+      final.innerHTML='<div class="readout"><b>'+esc($('mode').value)+' · '+esc($('format').value)+'</b><p>'+esc([controls.venue.value,controls.tableName.value].filter(Boolean).join(' · '))+'</p><p>'+ (manual()?'Operator scoring':esc(values().model)+' · '+values().fps+' FPS target · '+esc(values().device))+'</p><p>'+(manual()?'No camera required':report()?'Setup check: '+LEVEL[report().level][1].toLowerCase():'Setup check skipped')+' · '+(points&&calSource===sourceId()?'Six pockets calibrated':'Automatic pocket calibration')+'</p><p>'+esc($('ruleset').selectedOptions[0].text)+' · Race to '+esc($('race').value)+' · '+esc($('opening').value)+' · '+(isArmed()?'Triangle start':'Immediate start')+'</p></div>'+playerSummary(playerRows())
       target.append(final);break
     case 10:arm.innerHTML='<div class="readout"><b>'+esc(playerRows().map(p=>p.name).join('  /  '))+'</b><p>'+(isArmed()?'Show the entire triangle and hold the overhead view until it is removed.':'Scoring starts immediately.')+'</p><p>Current match history will be preserved.</p></div>';target.append(arm);break
    }
@@ -246,7 +246,7 @@ async function openGuide(){
      }else coach()
    }
    if(name==='players'){library.open=true;$('tool').append(directory,library)}
-   if(name==='models'){training.open=true;$('tool').append(training,speed,tuning)}
+   if(name==='models'){training.open=true;$('tool').append(training,speed,tuning);$('tool').insertAdjacentHTML('beforeend','<div class="readout"><b>Label review for training</b><p>Check ball boxes and shot proposals from a recording before they are exported. This never touches a match.</p><a class="panelLink" href="/sba/" target="_blank" rel="noopener">Open label review</a></div>')}
    if(name==='camera')$('tool').append(card,speed,diagnostics,attach,calibration)
    if(name==='cast'){visual.open=true;$('tool').append(graphics,visual);designPreview()}
    if(name==='history'){$('tool').append(historyPage);reports(deskState)}
@@ -336,7 +336,7 @@ async function openGuide(){
   let ui=r.photo?'<img class="portrait" src="/desk/photo/'+encodeURIComponent(r.photo)+'" alt="Player">':''
   if(r.clip&&r.clip_times?.length)ui+='<button data-replay="'+r.number+'">Shot replay</button><a target="_blank" rel="noopener" href="'+clipURL(match,r,0)+'">Screenshot</a>'
   if(!archive&&!r.capture_id&&r.event_index!=null)ui+='<button data-edit="'+r.event_index+'">Edit</button>'
-  if(!archive&&!r.reviewed&&!r.capture_id&&r.event_index!=null){
+  if(!archive&&match.profile!=='SBA-1.2'&&!r.reviewed&&!r.capture_id&&r.event_index!=null){
    if(r.review)ui+='<button data-review="'+r.event_index+'">Accept call</button>'
    if(r.result==='Miss'&&r.shot!=='Break')ui+='<button data-safety="'+r.event_index+'">Mark safety</button>'
   }
@@ -401,7 +401,7 @@ async function openGuide(){
    $('usePockets').disabled=!candidate
    $('calMessage').textContent=points&&calSource===sourceId()?'Using saved pocket locations.':candidate?'Six stable pockets detected.':'Automatic calibration. For a fixed map, run the check on a clear overhead view.'
    $('diagram').innerHTML='<svg viewBox="0 0 400 225"><rect x="8" y="8" width="384" height="209" rx="12" fill="#11473f" stroke="#537574" stroke-width="6"/>'+(candidate||points||[]).map(([x,y])=>'<circle cx="'+(x*400)+'" cy="'+(y*400)+'" r="8" fill="#061619" stroke="#63ffdb" stroke-width="2"/>').join('')+'</svg>'
-   $('monitor').textContent=[s.status,v?.device||'Local inference',v?v.fps+' / '+v.target+' FPS':'FPS pending',v?.view||'',s.running?(v?.lost?'Camera not ready':v?.slow?'Camera calls paused, too slow':v?.ready?'Ball tracking enabled':'Ball tracking paused'):'Feed inactive',v?'Pockets '+(v.pockets||0)+'/6':'',v?'Numbered balls '+(v.balls||0):''].filter(Boolean).join('    /    ')
+   $('monitor').textContent=[s.status,v?.device||'Local inference',v?v.fps+' / '+v.target+' FPS':'FPS pending',v?.inference_fps!=null?'Camera '+v.capture_fps+' / Detection '+v.inference_fps+' / Tracking '+v.tracking_fps:'',v?.fallback?'Player camera away':v?.skew_ms!=null?'Angles '+v.skew_ms+' ms apart':'',v?.view||'',s.running?(v?.lost?'Camera not ready':v?.slow?'Camera calls paused, too slow':v?.ready?'Ball tracking enabled':'Ball tracking paused'):'Feed inactive',v?'Pockets '+(v.pockets||0)+'/6':'',v?'Numbered balls '+(v.balls||0):''].filter(Boolean).join('    /    ')
    if(page==='history'&&lastHistory!==JSON.stringify([s.history,s.damaged])){lastHistory=JSON.stringify([s.history,s.damaged]);reports(s)}
    if(page==='setup'&&$('tool').contains(note)&&!s.running){show('setup');return}
    if(page==='setup'){

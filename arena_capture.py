@@ -23,6 +23,7 @@ from scripts.view_check import view as camera_view
 from scripts.yellow_doubt import Doubt, resolve_by_ledger
 
 NUMBER = {"cue_ball": 0, **{f"{n}_ball": n for n in range(1, 10)}}
+ALONE_S = 0.5  # without a matching player picture for this long, the table camera goes on alone
 YOLO = Detector = None  # loaded by networks(), only when a real source starts
 
 
@@ -331,11 +332,15 @@ def run(config, stop, publish, record, scan=False):
         aim = None
         shooter = None
         duration = None
+        fallback = degraded = False  # the player camera is away: now, and at any time in this shot
+        timing = deque(maxlen=90)
+        looks = tracked = 0
         while not stop.is_set():
             if live:
                 now = time.monotonic()
                 worked = i and not (scan or diagnostic)  # then a lost camera is worth waiting for
-                if worked and connection.missing(now):
+                away_now = connection.missing(now) if worked else []
+                if 0 in away_now:
                     if lost != "lost":
                         t = max(p[1] for p in pair) - start
                         if lost is None:
@@ -349,11 +354,19 @@ def run(config, stop, publish, record, scan=False):
                         publish(picture, {}, None, away[0], False)
                     for k in connection.retry(now):
                         prev[k] = -1
+                    timing.clear()
                     last = now
                     stop.wait(0.2)
                     continue
                 pair = [f.last for f in feeds]
-                if any(f.failed for f in feeds):
+                if away_now:  # only the player camera: the table is still in view
+                    for k in connection.retry(now):
+                        prev[k] = -1
+                if worked and len(pair) == 2 and pair[0] and (
+                    feeds[1].failed or (fallback or now - last > ALONE_S) and not usable(pair, prev, now, 0.15)
+                ):
+                    pair = pair[:1]
+                if any(f.failed for f in feeds[: len(pair)]):
                     if worked:  # it failed just now: the next round deals with it
                         continue
                     raise ValueError("Camera unavailable")
@@ -371,7 +384,7 @@ def run(config, stop, publish, record, scan=False):
                     stop.wait(0.02)
                     continue
                 last = now
-                prev = [p[0] for p in pair]
+                prev[: len(pair)] = [p[0] for p in pair]
                 t = now - start
                 if lost == "lost":  # it is back, but nothing from before the gap may be used
                     lost, same_table = "checking", SameTable(table)
@@ -381,7 +394,21 @@ def run(config, stop, publish, record, scan=False):
                     tracks, persons, aim = PlayerTracks(), [], None
             else:
                 t = i / fps
-                pair = [f.sample(t) for f in feeds]
+                pair = [feeds[0].sample(t)]
+                if len(feeds) == 2 and not fallback:
+                    try:
+                        pair.append(feeds[1].sample(t))
+                    except EOFError:
+                        if scan:
+                            raise
+            if fallback != (len(pair) < len(feeds)):
+                fallback = not fallback
+                history.clear()
+                tracks, persons, aim = PlayerTracks(), [], None
+                if live:
+                    record(dict(camera="player camera " + ("lost" if fallback else "back"),
+                                time=round(t + config["start"], 1)))
+            degraded |= fallback
             began = time.monotonic()
             looked = None  # pocket centres, once the detector has seen this picture
             frame = pair[0][2]
@@ -409,7 +436,7 @@ def run(config, stop, publish, record, scan=False):
                     # Retain recent side-view aiming votes only across a direct cut.
                     if label != "top":
                         history.clear()
-            if watching and (not switched or label == "side" or len(pair) > 1) and (
+            if watching and not fallback and (not switched or label == "side" or len(pair) > 1) and (
                 scan or i % 2 or live
             ):
                 persons, aim = classify(
@@ -466,6 +493,7 @@ def run(config, stop, publish, record, scan=False):
                     clip = None
             if not scan and ready:
                 r = model.predict(frame, conf=tuning["confidence"])
+                looks += 1
                 unsure = getattr(r, "unsure", {})
                 dets = [
                     dict(
@@ -556,6 +584,7 @@ def run(config, stop, publish, record, scan=False):
                         record(dict(seen_again=n, time=round(seconds, 2)))
                 dets = active_detections(tracker, dets, remaining)
                 events = tracker.update(dets, t) if scoring else []
+                tracked += bool(scoring)
                 if len(tracker.pockets) == 6:
                     table = list(tracker.pockets)
                 if tracker.shot:
@@ -567,7 +596,7 @@ def run(config, stop, publish, record, scan=False):
                 if (
                     (tracker.shot or events)
                     and clip
-                    and (not clip_times or t - clip_times[-1] >= 0.115)
+                    and (not clip_times or t + config["start"] - clip_times[-1] >= 0.115)
                     and len(clip_times) < 180
                 ):
                     file = config["media_root"] / clip / f"{len(clip_times)}.jpg"
@@ -575,15 +604,16 @@ def run(config, stop, publish, record, scan=False):
                         file.write_bytes(
                             cv2.imencode(
                                 ".jpg",
-                                cv2.resize(frame, (768, 432)),
+                                np.hstack([cv2.resize(p[2], (768, 432)) for p in pair]),
                                 [cv2.IMWRITE_JPEG_QUALITY, 78],
                             )[1].tobytes()
                         )
-                        clip_times.append(round(t, 3))
+                        clip_times.append(round(t + config["start"], 3))
                     except OSError:
                         clip = None
                 for event in events:
                     if event["type"] == "shot_start":
+                        degraded = fallback
                         trace = [(t, tracker._telemetry())]
                         votes = [k for ts, k in history if t - ts <= 1.6 and k]
                         shooter = (
@@ -670,6 +700,7 @@ def run(config, stop, publish, record, scan=False):
                                 seconds=s["time_before_s"],
                                 aim=duration,
                                 kit=shooter,
+                                fallback=degraded,
                             )
                         )
                         # Apply the updated inventory to the same frame that ends the shot.
@@ -720,8 +751,16 @@ def run(config, stop, publish, record, scan=False):
             measured = (len(recent_frames) - 1) / max(
                 0.001, recent_frames[-1] - recent_frames[0]
             )
+            timing.append((time.monotonic(), pair[0][0], looks, tracked))
+            span = max(0.001, timing[-1][0] - timing[0][0])
+            capture, inference, tracking = [round((timing[-1][k] - timing[0][k]) / span, 1) for k in (1, 2, 3)]
             config["metrics"] = dict(
                 counts,
+                capture_fps=capture if live else round(feeds[0].fps, 1),
+                inference_fps=inference,
+                tracking_fps=tracking,
+                skew_ms=round(abs(pair[0][1] - pair[1][1]) * 1000) if len(pair) == 2 else None,
+                fallback=fallback,
                 view=label or "fixed",
                 interrupted=interrupted,
                 frames=i,

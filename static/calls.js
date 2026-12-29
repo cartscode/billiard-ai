@@ -4,11 +4,21 @@ let deskQueue=[],draft=null,calling=false,shownAt=0,padAt=0,padSeen='',form={mod
 const TOO_SOON=500
 const FOUL_KINDS=['Wrong first ball','No contact','No rail','Illegal break','Other foul']
 const SHORT=['Wrong ball','No contact','No rail','Bad break','Other']
-const saveLabel=(kind,pots)=>FOUL_KINDS.includes(kind)||kind==='Scratch'?'Save foul: '+kind.toLowerCase():kind==='Auto'?'Save. The desk works out the foul':kind!=='Legal'?'Save '+kind.toLowerCase():pots.size?'Save pot '+[...pots].sort().join(', '):'Save as a miss'
+const saveLabel=(kind,pots)=>isFoul(kind)?'Save foul: '+kind.toLowerCase()+(nineBack(kind,pots)?', 9 goes back':''):kind==='Auto'?'Save. The desk works out the foul':kind!=='Legal'?'Save '+kind.toLowerCase():pots.size?'Save pot '+[...pots].sort().join(', '):'Save as a miss'
+// SBA 1.2 rules, a choice at setup for singles. Without a potted ball the operator has to say what the shot was.
+const SBA='SBA-1.2',NO_POT=['Miss','Safety','No attempt']
+const sbaRules=()=>match?.profile===SBA
+const isFoul=kind=>kind==='Scratch'||FOUL_KINDS.includes(kind)
+const nineBack=(kind,pots)=>sbaRules()&&isFoul(kind)&&pots.has(9)
+function fits(kind,pots,breaking){
+ if(!sbaRules()||!kind||isFoul(kind))return kind
+ if(pots.size)return 'Legal'
+ return NO_POT.includes(kind)&&!(breaking&&kind==='Safety')?kind:null
+}
 // The result of a shot. The kinds of foul open in a second row.
-function kindButtons(kind,open,push,guess){
+function kindButtons(kind,open,push,guess,pots,breaking){
  const button=(k,name,on)=>'<button data-kind="'+k+'" aria-pressed="'+!!on+'" class="'+(on?'chosen':'')+'">'+name+'</button>'
- return '<div class="choices">'+(guess?'':button('Legal','No foul',kind==='Legal'&&!open))+button('Safety','Safety',kind==='Safety'&&!open)+(push||kind==='Push-out'?button('Push-out','Push-out',kind==='Push-out'&&!open):'')+button('Scratch','Scratch',kind==='Scratch'&&!open)+button('Foul',guess?'Another foul…':'Foul…',open||FOUL_KINDS.includes(kind))+'</div>'
+ return '<div class="choices">'+(sbaRules()?pots.size?button('Legal','No foul',kind==='Legal'&&!open):NO_POT.filter(k=>!(breaking&&k==='Safety')).map(k=>button(k,k,kind===k&&!open)).join(''):(guess?'':button('Legal','No foul',kind==='Legal'&&!open))+button('Safety','Safety',kind==='Safety'&&!open))+(push||kind==='Push-out'?button('Push-out','Push-out',kind==='Push-out'&&!open):'')+button('Scratch','Scratch',kind==='Scratch'&&!open)+button('Foul',guess?'Another foul…':'Foul…',open||FOUL_KINDS.includes(kind))+'</div>'
  +(open?'<div class="choices fouls top">'+FOUL_KINDS.map((k,i)=>button(k,SHORT[i],kind===k)).join('')+'</div>':'')
 }
 function pickKind(state,k){
@@ -17,7 +27,8 @@ function pickKind(state,k){
 }
 const ballButtons=(chosen,list)=>list.map(n=>'<button data-ball="'+n+'" aria-label="Ball '+n+' potted" aria-pressed="'+chosen.has(n)+'" class="'+(chosen.has(n)?'chosen':'')+'" style="--ball:'+colors[n]+'">'+n+'</button>').join('')
 const clockText=t=>t==null?'':Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
-const rowKind=row=>row.foul||(['Safety','Push-out'].includes(row.result)?row.result:'Legal')
+const rowKind=row=>row.foul||(['Safety','Push-out'].includes(row.result)?row.result:sbaRules()&&row.result==='Miss'?'Miss':sbaRules()&&row.result==='Legal no pocket'?'No attempt':'Legal')
+const onBreak=q=>q.row?q.row.shot==='Break':match.breaking
 const callPots=q=>q.row?String(q.row.balls||'').split(', ').filter(Boolean).map(Number):Object.keys(q.entries).filter(k=>k[0]>0).map(k=>Number(k[0]))
 const callSig=q=>JSON.stringify([q.row,q.entries,q.asks])
 // answers holds one entry per question: null until the operator answers it.
@@ -39,7 +50,7 @@ function renewDraft(q){
 }
 const unanswered=()=>draft.answers.includes(null)
 const guessed=q=>draft.scratch||draft.kind||draft.open?'':q.foul_guess
-const callKind=q=>draft.kind??(draft.open?null:draft.scratch?'Scratch':q.foul_guess?null:q.row?rowKind(q.row):'Legal')
+const callKind=q=>draft.open&&!draft.kind?null:fits(draft.kind??(draft.scratch?'Scratch':q.foul_guess?null:q.row&&!q.needs_result?rowKind(q.row):'Legal'),draft.pots,onBreak(q))
 function answer(i,j){
  const ask=deskQueue[0].asks[i],option=ask.options[j]
  ask.balls.forEach(n=>{draft.pots.delete(n);delete draft.picks[n]});option.pots.forEach(n=>draft.pots.add(n))
@@ -51,6 +62,7 @@ function cameraNotices(s){
  const v=s.running&&s.metrics
  if(!v)return []
  if(v.lost==='lost')return ['<b>The camera is not connected.</b> The desk keeps trying to reach it. Check the cable, and score by hand until it is back.']
+ if(v.fallback)return ['<b>The player camera is not connected.</b> The table camera still follows the balls. The desk keeps trying, and turn order names the shooter.',...cameraNotices({...s,metrics:{...v,fallback:false}})]
  if(v.lost)return ['<b>The camera is back.</b> The desk is checking that it shows the same table. Score by hand until this message is gone.']
  return [v.away?.[1]&&s.seconds-v.away[1]<120&&'<b>The camera was away from '+clockText(v.away[0])+' to '+clockText(v.away[1])+'.</b> Add any shot it missed.',
   v.slow&&'<b>Camera calls are paused.</b> This computer looks at the table fewer than 5 times a second, so it would miss shots. Score by hand. Closing other programs may help. Or press <b>Change source</b> to check a lighter setting.',
@@ -98,7 +110,9 @@ function renderCalls(s,archive){
   if(asking){
    ui+='<p class="callResult"><b>'+(unanswered()?'The camera needs your answer':'Check the balls and shooter, then save')+'</b></p>'
    ui+=q.asks.map((a,i)=>'<div class="ask"><p class="warn"><b>'+esc(a.text)+'</b></p><div class="row">'+a.options.map((o,j)=>'<button data-ask="'+i+'" data-option="'+j+'" aria-pressed="'+(draft.answers[i]===j)+'" class="grow'+(draft.answers[i]===j?' chosen':'')+'"'+busy+'>'+esc(o.label)+'</button>').join('')+'</div></div>').join('')
-  }else ui+='<p class="callResult"><b>'+esc(r?r.player+' · '+r.result+(r.balls?' · '+r.balls:''):Object.keys(q.entries).length?'Seen entering a pocket: '+Object.keys(q.entries).map(k=>k.replace('_ball','').replace('cue','cue ball')).join(', '):'No result yet')+'</b>'+(r?'<br>Score becomes '+esc(r.score_after)+' · Next '+esc(r.next_player):'')+'</p>'
+  }else ui+='<p class="callResult"><b>'+esc(q.needs_result?r.player+' · No ball went down':r?r.player+' · '+r.result+(r.balls?' · '+r.balls:''):Object.keys(q.entries).length?'Seen entering a pocket: '+Object.keys(q.entries).map(k=>k.replace('_ball','').replace('cue','cue ball')).join(', '):'No result yet')+'</b>'+(r?'<br>Score becomes '+esc(r.score_after)+' · Next '+esc(r.next_player):'')+'</p>'
+  if(q.needs_result&&!draft.touched)ui+='<p class="warn">Choose what the shot was.</p>'
+  if(q.fallback)ui+='<p class="warn">The player camera was away during this shot. Check the shooter.</p>'
   if(q.repeat)ui+='<p class="warn"><b>This moment of the recording was already decided as shot '+q.repeat+'.</b> Reject it unless that was a different shot.</p>'
   if(q.error)ui+='<p class="warn">'+esc(q.error)+'</p>'
   if(q.seen_again.length)ui+='<p class="warn">Still visible on the table: '+q.seen_again.join(', ')+'. Check before confirming.</p>'
@@ -107,12 +121,13 @@ function renderCalls(s,archive){
   const check=(r?.review||'').split(', ').filter(x=>x&&!(q.shirt_of&&x==='turn order')).join(', ')
   if(!guess&&check&&!asking)ui+='<p class="warn">Check: '+esc(check)+'</p>'
   ui+='<div class="row top"><span>Potted</span><div class="balls" id="callBalls">'+ballButtons(draft.pots,s.match.remaining)+'</div></div>'
-  ui+='<div class="row top"><span>Shooter</span>'+s.match.players.map((p,i)=>'<button data-shooter="'+i+'" aria-pressed="'+(draft.player===i)+'" class="'+(draft.player===i?'chosen':'')+'">'+esc(p.name)+'</button>').join('')+'</div><div class="top">'+kindButtons(callKind(q),draft.open,s.match.push,guess)+'</div><div class="row top" id="callActions">'
+  ui+='<div class="row top"><span>Shooter</span>'+s.match.players.map((p,i)=>'<button data-shooter="'+i+'" aria-pressed="'+(draft.player===i)+'" class="'+(draft.player===i?'chosen':'')+'">'+esc(p.name)+'</button>').join('')+'</div><div class="top">'+kindButtons(callKind(q),draft.open,s.match.push,guess,draft.pots,onBreak(q))+'</div><div class="row top" id="callActions">'
   if(unanswered())ui+='<button class="grow" disabled>Answer first</button>'
   else if(draft.open&&!draft.kind)ui+='<button class="grow" disabled>Choose the foul</button>'
+  else if(!guess&&!callKind(q))ui+='<button class="grow" disabled>Choose the result</button>'
   else if((draft.touched||open)&&!guess)ui+='<button class="primary grow" data-call="save"'+busy+'>'+saveLabel(callKind(q),draft.pots)+(draft.touched?' <kbd>Enter</kbd>':'')+'</button>'
   else if(guess)ui+='<button class="primary grow" data-call="foul"'+busy+'>Foul: '+esc(guess.toLowerCase())+' <kbd>F</kbd></button><button class="primary grow" data-call="clean"'+busy+'>No foul <kbd>N</kbd></button>'
-  else if(!q.error)ui+='<button class="primary grow" data-call="confirm"'+busy+'>Confirm <kbd>Enter</kbd></button>'
+  else if(!q.error)ui+='<button class="primary grow" data-call="confirm"'+busy+'>Confirm'+(q.nine_back?', 9 goes back':'')+' <kbd>Enter</kbd></button>'
   ui+='<button data-call="correct"'+busy+'>Details <kbd>E</kbd></button><button data-call="reject"'+busy+'>Reject <kbd>X</kbd></button>'
   if(r?.clip&&r.clip_times?.length&&deskGuide)ui+='<button data-call="replay">Replay <kbd>R</kbd></button>'
   ui+='</div>'
@@ -127,12 +142,13 @@ async function decide(what){
  if(what==='correct')return openForm({mode:'correct',id:q.id,title:'Correct the camera call',kind:callKind(q)||'Legal'},{...q.row,balls:[...draft.pots].join(', ')},draft.player)
  if(what!=='reject'&&(unanswered()||draft.open&&!draft.kind))return
  const guess=guessed(q)
+ if(what!=='reject'&&!guess&&!callKind(q))return
  calling=true;renderCalls(deskState,false)
  try{
   if(what==='save'){
-   await act('shot',{resolve:q.id,open:!!q.pending,kind:callKind(q)||'Legal',pots:[...draft.pots],player:draft.player})
+   await act('shot',{resolve:q.id,open:!!q.pending,kind:callKind(q)||'Legal',pots:[...draft.pots],player:draft.player,respot:nineBack(callKind(q),draft.pots)})
   }else if(what==='reject')await act('reject',{id:q.id})
-  else if(what==='confirm'&&!q.foul_guess&&!q.pending&&!draft.touched)await act('confirm',{id:q.id})
+  else if(what==='confirm'&&!q.foul_guess&&!q.pending&&!draft.touched)await act('confirm',{id:q.id,respot:!!q.nine_back})
   else if(guess&&draft.touched&&(what==='foul'||what==='clean'))await act('shot',{resolve:q.id,kind:what==='foul'?guess:'Legal',pots:[...draft.pots],player:draft.player})
   else if(guess&&(what==='foul'||what==='clean'))await act('confirm',{id:q.id,foul:what==='foul'})
  }finally{calling=false;if(deskState)renderCalls(deskState,!!$('history').value)}
@@ -145,7 +161,8 @@ function toggleCallBall(n){
 }
 // The pad adds a shot by hand, corrects a waiting call, or edits any earlier shot.
 const padUsed=()=>!!(selected.size||form.kind||form.open||$('first').value||$('rails').value!==''||$('shooter').value!=='')
-const padKind=()=>form.kind||(form.open?null:match.push_pending&&form.mode==='add'?'Push-out':form.mode==='add'&&($('first').value||$('rails').value!=='')?'Auto':'Legal')
+const padBreak=()=>form.mode==='edit'?match.shots.find(r=>r.event_index===form.index)?.shot==='Break':form.mode==='correct'&&deskQueue[0]?.id===form.id?onBreak(deskQueue[0]):match.breaking
+const padKind=()=>form.open&&!form.kind?null:sbaRules()?fits(form.kind||'Legal',selected,padBreak()):form.kind||(match.push_pending&&form.mode==='add'?'Push-out':form.mode==='add'&&($('first').value||$('rails').value!=='')?'Auto':'Legal')
 function openForm(next,row,player){
  deskGuide?.show('live');form={open:false,...next};form.kind=next.kind||(row.result?rowKind(row):'Legal');form.open=FOUL_KINDS.includes(form.kind)
  selected.clear();String(row.balls||'').split(', ').filter(Boolean).forEach(n=>selected.add(Number(n)))
@@ -174,8 +191,8 @@ function padUI(){
  $('entryNote').textContent=note;$('entryNote').hidden=!note
  $('pots').innerHTML=padBalls().map(n=>'<button data-pot="'+n+'" aria-label="Pocket '+n+'" aria-pressed="'+selected.has(n)+'" class="'+(selected.has(n)?'chosen':'')+'" style="--ball:'+colors[n]+'">'+n+'</button>').join('')
  $('padShooter').innerHTML=match.players.map((p,i)=>'<button data-by="'+i+'" aria-pressed="'+(i===by)+'" class="'+(i===by?'chosen':'')+'">'+esc(p.name)+'</button>').join('')
- $('padKinds').innerHTML=kindButtons(kind,form.open,match.push)
- $('addShot').disabled=!kind;$('addShot').textContent=kind?saveLabel(kind,selected):'Choose the foul'
+ $('padKinds').innerHTML=kindButtons(kind,form.open,match.push,'',selected,padBreak())
+ $('addShot').disabled=!kind;$('addShot').textContent=kind?saveLabel(kind,selected):form.open?'Choose the foul':'Choose the result'
  $('cancelForm').hidden=add&&!padUsed();$('cancelForm').textContent=add?'Clear':'Cancel'
  $('removeShot').hidden=!row;$('acceptShot').hidden=!row?.review;$('replayShot').hidden=!row?.clip_times?.length
  $('padTools').hidden=!row
@@ -183,7 +200,7 @@ function padUI(){
 let saving=false
 async function recordShot(){
  if(saving||Date.now()-padAt<TOO_SOON||!padKind())return
- const facts={kind:padKind(),pots:[...selected],first:Number($('first').value)||null,rails:$('rails').value===''?null:Number($('rails').value),player:$('shooter').value===''?null:Number($('shooter').value)}
+ const facts={respot:nineBack(padKind(),selected),kind:padKind(),pots:[...selected],first:Number($('first').value)||null,rails:$('rails').value===''?null:Number($('rails').value),player:$('shooter').value===''?null:Number($('shooter').value)}
  saving=true
  try{
   const ok=form.mode==='edit'?await act('edit',{...facts,index:form.index}):await act('shot',{...facts,resolve:form.mode==='correct'?form.id:null})

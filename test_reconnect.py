@@ -17,7 +17,7 @@ POCKETS = [(x, y) for x in (0.18, 0.5, 0.82) for y in (0.2, 0.8)]
 def live(monkeypatch):
     """Returns play(state, scene, ...). state(t) is what the camera does: "on", "off" or "frozen"."""
 
-    def play(state, scene, seconds=30, pockets=lambda t: POCKETS, receiver=False, **config):
+    def play(state, scene, seconds=30, pockets=lambda t: POCKETS, receiver=False, side=None, **config):
         now = dict(t=100.0)
         clock = lambda: now["t"] - 100
 
@@ -34,15 +34,16 @@ def live(monkeypatch):
 
             def __init__(self, *a):
                 Feed.made += 1
+                self.state = side if a and a[0] == 1 else state
                 self.kept, self.count, self.failed = None, 0, None
-                self.broken = state(clock()) == "off"
+                self.broken = self.state(clock()) == "off"
                 self.failed = "Cannot open camera 0" if self.broken else None
 
             @property
             def last(self):
-                if not self.broken and state(clock()) == "off":
+                if not self.broken and self.state(clock()) == "off":
                     self.broken, self.failed = not receiver, None if receiver else "Lost camera 0"
-                if not self.broken and state(clock()) == "on" and (not self.kept or now["t"] > self.kept[1]):
+                if not self.broken and self.state(clock()) == "on" and (not self.kept or now["t"] > self.kept[1]):
                     self.count += 1
                     self.kept = self.count, now["t"], picture("top")
                 return self.kept
@@ -66,7 +67,7 @@ def live(monkeypatch):
                                classify=lambda *a: ([], None)).items():
             monkeypatch.setattr(arena_capture, name, fake)
         events, shown = [], []
-        config = dict(live=True, sources=["vdo" if receiver else "0"], start=0, phase="playing",
+        config = dict(live=True, sources=["vdo" if receiver else "0"] + ["1"] * bool(side), start=0, phase="playing",
                       settings=DEFAULTS, **config)
         if receiver:
             config["receiver"] = Feed()
@@ -156,6 +157,44 @@ def test_a_camera_that_stays_away_is_tried_again_and_again_without_ending(live):
 
 def test_a_browser_feed_that_stalls_picks_up_again(live):
     assert finished(live(off(8, 40), shot_at(3, 46), seconds=52, receiver=True)) == [3, 46]
+
+
+# ---------------------------------------------------------------- the second camera, which only shows the players
+
+
+@pytest.mark.parametrize("how", ["off", "frozen"])
+def test_the_table_camera_goes_on_alone_while_the_player_camera_is_away(live, how):
+    events = live(off(99, 99), shot_at(3, 12, 24), side=off(8, 18, how))
+    assert finished(events) == [3, 12, 24]
+    assert [e["fallback"] for e in events if e.get("kind")] == [False, True, False]
+    (gone, left), (back, returned) = camera_notes(events)
+    assert (gone, back) == ("player camera lost", "player camera back")
+    assert 8 <= left <= 10 and 18 <= returned <= 23
+    alone = [m["fallback"] for _, m in live.shown]
+    assert not alone[0] and any(alone) and not alone[-1]
+    assert not any(m["lost"] for _, m in live.shown)
+
+
+def test_a_shot_that_loses_the_player_camera_halfway_says_so(live):
+    events = live(off(99, 99), shot_at(8), side=off(8.4, 99))
+    assert [e["fallback"] for e in events if e.get("kind")] == [True]
+
+
+def test_the_table_camera_is_still_needed(live):
+    events = live(off(8, 18), shot_at(3, 24), side=off(99, 99))
+    assert finished(events) == [3, 24] and [n for n, _ in camera_notes(events)] == ["camera lost", "camera back"]
+
+
+def test_a_match_does_not_begin_without_the_player_camera_that_was_chosen(live):
+    with pytest.raises(ValueError, match="Camera unavailable"):
+        live(off(99, 99), shot_at(3), side=lambda t: "off")
+
+
+def test_the_speed_of_each_part_is_shown(live):
+    live(off(99, 99), shot_at(3), side=off(99, 99))
+    seen = live.shown[-1][1]
+    assert seen["capture_fps"] > 0 and seen["inference_fps"] > 0 and seen["tracking_fps"] > 0
+    assert seen["skew_ms"] is not None and seen["skew_ms"] < 150
 
 
 # ---------------------------------------------------------------- what the desk makes of it

@@ -11,9 +11,9 @@ ROOT = Path(__file__).resolve().parent
 
 
 def store_for(simulation, chosen):
-    """Simulated matches never share a folder with real ones."""
+    """Simulated matches never share a folder with real ones, nor do SBA trial matches (SBA_PREVIEW=1)."""
     base = Path(chosen).expanduser().resolve() if chosen else ROOT / ".local"
-    return base / ("simulation" if simulation else "matches")
+    return base / ("simulation" if simulation else "sba12-preview" if os.getenv("SBA_PREVIEW") == "1" else "matches")
 
 
 def backup_for(simulation, chosen):

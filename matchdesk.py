@@ -20,16 +20,25 @@ from desk_config import NUMBERS, CHOICES, DEFAULTS, PRESETS, settings
 from referee import FOULS, RACE, score
 import access
 import simulation
+import sba_policy
 
 bp = Blueprint("desk", __name__, url_prefix="/desk")
 ROOT = Path(__file__).resolve().parent
-STORE = ROOT / ".local" / "matches"
+
+
+def store(env):
+    """Where matches are kept. SBA_PREVIEW=1, as in results/sba12.md, keeps trial matches apart."""
+    return ROOT / ".local" / ("sba12-preview" if env.get("SBA_PREVIEW") == "1" else "matches")
+
+
+STORE = store(os.environ)
 BACKUP = None  # set by run_desk.py --backup, for copies on another drive
 SIMULATION = False  # set by run_desk.py --simulation, together with a separate STORE
 lock = threading.RLock()
 # Fouls the camera can only guess from first movement and rail evidence.
 GUESSED = ("Wrong first ball", "No rail", "Illegal break", "No contact")
 LONGEST_RACE = 25
+VIDEOS = (".mp4", ".mkv", ".mov", ".avi")
 RERACK_S = 10  # after a rack ends, its last balls may be back on the table this soon
 setup_check = None  # the last finished check: what was checked, with which settings, and the result
 found = {"busy": False, "live": False, "items": []}  # sources to choose from
@@ -340,6 +349,9 @@ def queue_view(m):
                 row=row,
                 foul_guess=guessed_foul(p, row),
                 asks=call["asks"],
+                needs_result=needs_result(m, p),
+                nine_back=nine_back(m, p, row),
+                fallback=bool(p.get("fallback")),
                 error=call["error"],
                 repeat=repeat(m, p),
                 shirt_of=next(
@@ -375,6 +387,16 @@ def repeat(m, p):
 
 def guessed_foul(p, row):
     return row["foul"] if row and p.get("kind") == "Auto" and row["foul"] in GUESSED else ""
+
+
+def needs_result(m, p):
+    """SBA rules: when no ball went down, only the operator can say what the shot was."""
+    return sba(m) and not (p.get("pending") or p.get("pots") or p.get("scratch"))
+
+
+def nine_back(m, p, row):
+    """SBA rules: the operator says that a 9 potted on a foul goes back on the table."""
+    return bool(sba(m) and row and row.get("respot"))
 
 
 def note(m, action, original, number):
@@ -417,14 +439,20 @@ def completed(events, index):
     return events[index]
 
 
-def shot_facts(m, d, left):
+def sba(m):
+    return m.get("profile") == sba_policy.PROFILE
+
+
+def shot_facts(m, d, left, breaking):
     """Validate what an operator says happened, for a new, corrected or edited shot."""
     kind = d["kind"]
-    if kind not in FOULS + ["Legal", "Safety", "Push-out", "Auto"]:
+    if kind not in FOULS + (["Legal"] + sba_policy.NO_POT if sba(m) else ["Legal", "Safety", "Push-out", "Auto"]):
         raise ValueError("Invalid decision")
     pots = [int(n) for n in d.get("pots", [])]
     if not set(pots) <= set(left):
         raise ValueError("Ball already pocketed")
+    if sba(m):
+        sba_policy.check(kind, pots, breaking, FOULS, d.get("respot"))
     first, rails = d.get("first"), d.get("rails")
     if first is not None and first not in left:
         raise ValueError("Invalid contact")
@@ -453,6 +481,7 @@ def conflicts(m, s):
         r["number"]
         for r in s["shots"]
         if not m["events"][r["event_index"]].get("pending")
+        and not r.get("blocked")
         and ", ".join(map(str, sorted(set(m["events"][r["event_index"]].get("pots", [])))))
         != r["balls"]
     ]
@@ -537,6 +566,8 @@ def on_rack(key, event, t, colors):
         if not m.get("locked_at") and not m["events"] and m.get("auto_assign", True):
             identify(m, colors)
         if event == "lifted":
+            if m.get("phase") == "playing":
+                return  # already counted
             m.setdefault("started_at", t)
             m.setdefault("rack_times", []).append(t)
         set_phase(m, "playing" if event == "lifted" else "preparing")
@@ -644,8 +675,7 @@ def look(live):
 
 def recorded():
     folder = ROOT / "videos"
-    types = (".mp4", ".mkv", ".mov", ".avi")
-    return sorted(p.name for p in folder.iterdir() if p.suffix.lower() in types) if folder.is_dir() else []
+    return sorted(p.name for p in folder.iterdir() if p.suffix.lower() in VIDEOS) if folder.is_dir() else []
 
 
 def capture(config, key):
@@ -772,6 +802,44 @@ def receive():
     return "", 204
 
 
+@bp.post("/recording")
+def recording():
+    """Add a local video. It gets its name only after its first picture could be read."""
+    import cv2
+    from werkzeug.utils import secure_filename
+
+    name = secure_filename(request.args.get("name", ""))
+    kind = Path(name).suffix.lower()
+    if SIMULATION:
+        return jsonify(error="The practice desk only plays its own scenes"), 400
+    if request.headers.get("X-Desk") != "recording" or kind not in VIDEOS:
+        return jsonify(error="Choose a video file: " + ", ".join(VIDEOS)), 400
+    folder = ROOT / "videos"
+    folder.mkdir(exist_ok=True)
+    if not request.content_length or request.content_length > shutil.disk_usage(folder).free - 1024**3:
+        return jsonify(error="There is not enough free disk space for this video"), 413
+    name = Path(name).stem[:70] + "-" + uuid.uuid4().hex[:12] + kind
+    part = folder / (name + ".part")
+    try:
+        with part.open("xb") as out:
+            shutil.copyfileobj(request.stream, out, 1024**2)
+        if part.stat().st_size != request.content_length:
+            return jsonify(error="The copy was interrupted. Try again."), 400
+        with part.open("rb") as start:
+            if start.read(12).lstrip().startswith((b"#", b"<")):  # a playlist could open other addresses
+                return jsonify(error="This is not a video"), 400
+        video = cv2.VideoCapture(str(part), cv2.CAP_FFMPEG)
+        try:
+            if not video.read()[0]:
+                return jsonify(error="This video cannot be read"), 400
+        finally:
+            video.release()
+        part.rename(folder / name)
+        return jsonify(name=name)
+    finally:
+        part.unlink(missing_ok=True)
+
+
 @bp.get("/config")
 def configuration():
     return jsonify(numbers=NUMBERS, choices=CHOICES, defaults=DEFAULTS, presets=PRESETS)
@@ -810,6 +878,8 @@ def public(m):
     for row in s["shots"]:
         e = m["events"][row["event_index"]]
         decision = e.get("decision", {})
+        if not isinstance(decision, dict):  # the sba/v1.2 desk saved a word here
+            decision = {}
         row.update(
             event_id=e.get("event_id"),
             status=decision.get("action", "confirmed" if e.get("reviewed") else "recorded"),
@@ -1153,6 +1223,11 @@ def act(d, op):
                     race = d.get("race_to", RACE)
                     if type(race) is not int or not 1 <= race <= LONGEST_RACE:
                         raise ValueError(f"Choose a race from 1 to {LONGEST_RACE} racks")
+                    profile = d.get("profile") or ""
+                    if profile not in ("", sba_policy.PROFILE):
+                        raise ValueError("Unknown rules. Choose the usual rules or SBA 1.2.")
+                    if profile and len(d["players"]) != 2:
+                        raise ValueError("SBA rules are for singles")
                     armed = bool(
                         d.get("arm") and cfg["sources"] and d.get("break_start", True)
                     )
@@ -1170,6 +1245,7 @@ def act(d, op):
                         phase="waiting" if armed else "playing",
                         armed=armed,
                         race_to=race,
+                        profile=profile,
                         events=[],
                         edits=[],
                         break_start=d.get("break_start", True),
@@ -1270,6 +1346,8 @@ def act(d, op):
                 ):
                     raise ValueError("Choose a different profile")
                 m["players"][i] = profile
+            elif op == "review" and sba(m):
+                raise ValueError("Edit the shot to decide it")
             elif op == "review":
                 index = int(d["index"])
                 original = completed(events, index)
@@ -1306,6 +1384,10 @@ def act(d, op):
                     raise ValueError(call["error"])
                 if call["asks"]:
                     raise ValueError("Answer the camera's question first")
+                if needs_result(m, p):
+                    sba_policy.check("Legal", [], s["breaking"], FOULS, None)
+                if nine_back(m, p, call["row"]):
+                    sba_policy.check("Scratch", [9], s["breaking"], FOULS, d.get("respot"))
                 e = dict(p, reviewed=True, call=bare(p))
                 guess = guessed_foul(p, call["row"])
                 if guess and type(d.get("foul")) is not bool:
@@ -1347,8 +1429,10 @@ def act(d, op):
                     note(m, "Removed", original, number)
                     m["last_change"] = dict(op=op, index=index, event=original, revision=revision(m))
                 else:
-                    left = score(dict(m, events=events[:index]))["remaining"]
-                    facts = shot_facts(m, d, left)
+                    before = score(dict(m, events=events[:index]))
+                    if any(r.get("blocked") for r in before["shots"]):
+                        raise ValueError("Decide the earlier held shot first")
+                    facts = shot_facts(m, d, before["remaining"], before["breaking"])
                     e = dict(
                         original, source="Manual review", reviewed=True, estimated=False,
                         scratch=False, mismatch=False,
@@ -1403,8 +1487,10 @@ def act(d, op):
                     raise ValueError("Wait for lift or start now")
                 if m.get("phase") == "break":
                     set_phase(m, "playing")
+                if any(r.get("blocked") and not r.get("capture_id") for r in s["shots"]):
+                    raise ValueError("Decide the held shots of the older desk first: edit them in the match details")
                 e = dict(
-                    shot_facts(m, d, s["remaining"]),
+                    shot_facts(m, d, s["remaining"], s["breaking"]),
                     time=session.get("seconds")
                     if session.get("status") != "Manual scoring"
                     else None,
@@ -1538,7 +1624,7 @@ def excel(key):
     sheet(
         "Shot Log",
         s["shots"],
-        "rack player id time shot lowest first rails balls result review source seconds aim number foul respot team jersey identifier score_after next_player ball_in_hand score_before duration confidence reviewed recorded_at pocket_details".split(),
+        "rack player id time shot lowest first rails balls result review source seconds aim number foul respot team jersey identifier score_after next_player ball_in_hand score_before duration confidence reviewed recorded_at pocket_details events".split(),
     )
     sheet(
         "Fouls",
@@ -1548,8 +1634,10 @@ def excel(key):
     sheet(
         "Decisions",
         [
-            r | {k: m["events"][r["event_index"]].get("decision", {}).get(k) for k in ("at", "by")}
+            r | {k: d.get(k) for k in ("at", "by")}
             for r in s["shots"]
+            for d in [m["events"][r["event_index"]].get("decision")]
+            for d in [d if isinstance(d, dict) else {}]
         ]
         + m["edits"],
         "rack player time source result review action event number at by".split(),

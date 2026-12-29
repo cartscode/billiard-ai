@@ -111,6 +111,7 @@ HERE_ONLY = {
     "access.operator", "access.remove_operator", "access.devices", "access.device", "access.link",
     "ai_stats.ai_stats", "ai_stats.state", "desk.set_vdo", "desk.receive", "desk.advice", "desk.training_info",
     "desk.training_status", "desk.start_training", "status", "dataset", "start", "legacy_dashboard", "frame", "api_control",
+    "desk.recording", "sba.index", "sba.sessions", "sba.session_data", "sba.image", "sba.video", "sba.review",
 }
 
 
@@ -118,7 +119,8 @@ def routes():
     for rule in App.app.url_map.iter_rules():
         path = rule.rule
         for old, new in {"<path:name>": "a.jpg", "<path:filename>": "guide.css", "<key>": "a" * 32, "<clip>": "b" * 32,
-                         "<int:index>": "0", "<name>": "frame", "<pid>": "x", "<token>": "wrong"}.items():
+                         "<int:index>": "0", "<name>": "frame", "<pid>": "x", "<token>": "wrong", "<session>": "s",
+                         "<int:frame>": "0"}.items():
             path = path.replace(old, new)
         assert "<" not in path, rule
         for method in rule.methods - {"HEAD", "OPTIONS"}:

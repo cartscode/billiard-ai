@@ -3,6 +3,7 @@
 import threading
 import types
 
+import cv2
 import numpy as np
 import pytest
 
@@ -44,7 +45,8 @@ class NoWait(threading.Event):
 def loop(monkeypatch):
     """Returns play(scene, views=None, **config) -> (recorded events, detector confidences)."""
 
-    def play(scene, samples=70, views=lambda i: "top", settings=None, unsure=None, fps=10, **config):
+    def play(scene, samples=70, views=lambda i: "top", settings=None, unsure=None, fps=10, side_ends=None, start=0,
+             **config):
         asked, events = [], []
 
         class Table:
@@ -63,10 +65,14 @@ def loop(monkeypatch):
         clock = dict(i=-1)
 
         class Film:
-            def __init__(self, *a):
-                pass
+            def __init__(self, path, *a):
+                self.side = path == "side"
 
             def sample(self, t):
+                if self.side:
+                    if clock["i"] >= side_ends:
+                        raise EOFError
+                    return clock["i"], t, picture("side")
                 clock["i"] += 1
                 if clock["i"] >= samples:
                     raise EOFError
@@ -88,7 +94,7 @@ def loop(monkeypatch):
             return [], None
 
         monkeypatch.setattr(arena_capture, "classify", classify)
-        config = dict(live=False, sources=["film"], start=0, phase="playing",
+        config = dict(live=False, sources=["film"] + ["side"] * bool(side_ends), start=start, phase="playing",
                       settings=DEFAULTS | (settings or {}), **config)
         run = lambda: arena_capture.run(config, NoWait(), lambda *a, **k: None, events.append)
         if config.get("diagnostic"):  # ends by itself before the film does
@@ -188,3 +194,24 @@ def test_a_match_file_that_stays_locked_is_reported(tmp_path, monkeypatch):
     monkeypatch.setattr(desk.time, "sleep", lambda s: None)
     with pytest.raises(PermissionError):
         desk.save(tmp_path / "m.json", dict(a=1))
+
+
+# ---------------------------------------------------------------- a second recording that shows the players
+
+
+def replay_sizes(folder):
+    return [cv2.imread(str(f)).shape[1::-1] for f in sorted(folder.glob("*/*.jpg"), key=lambda f: int(f.stem))]
+
+
+def test_a_replay_shows_both_angles(loop, tmp_path):
+    events, _ = loop(lambda i: [rolling(i)], media_root=tmp_path, side_ends=999, start=30,
+                     settings=dict(replay="on"))
+    call = next(e for e in events if e.get("kind"))
+    assert set(replay_sizes(tmp_path)) == {(1536, 432)}
+    assert call["fallback"] is False and call["clip_times"][0] == pytest.approx(call["time"], abs=0.3)
+
+
+def test_the_table_recording_goes_on_after_the_player_recording_ends(loop, tmp_path):
+    events, _ = loop(lambda i: [rolling(i)], media_root=tmp_path, side_ends=5, settings=dict(replay="on"))
+    assert [e["fallback"] for e in events if e.get("kind")] == [True]
+    assert set(replay_sizes(tmp_path)) == {(768, 432)}

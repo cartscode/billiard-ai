@@ -10,12 +10,13 @@ import json
 import sqlite3
 import threading
 import uuid
+from contextlib import contextmanager
 from datetime import datetime
 
 POCKETS = ("top_left", "top_middle", "top_right", "bottom_left", "bottom_middle", "bottom_right")
 FOULS = ("Scratch", "Wrong ball first", "No rail", "Ball off the table", "Double hit", "Touched ball", "Other foul")
 RESULTS = ("miss", "safety")
-FIELDS = {"player", "pots", "foul", "result", "note", "checked", "deleted"}
+FIELDS = {"player", "pots", "foul", "result", "note", "checked", "deleted", "rack_end"}
 BALLS = list(range(1, 10))
 TABLES = """
 create table if not exists match (id text primary key, started text, setup text);
@@ -23,6 +24,14 @@ create table if not exists shot (id integer primary key autoincrement, match tex
 create table if not exists change (id integer primary key autoincrement, match text, shot integer, at text, kind text, before text, after text, undone integer default 0);
 create index if not exists by_match on shot (match, pos);
 """
+
+
+class Review(ValueError):
+    """The change would move later shots to another rack. Nothing was written: the operator has to agree first."""
+
+    def __init__(self, effects):
+        super().__init__(f"This moves {len(effects['moved'])} later shot(s) to another rack")
+        self.effects = effects
 
 
 def whole(value, low, high):
@@ -53,6 +62,10 @@ def check(change, players):
         raise ValueError("Choose miss or safety")
     if "note" in change:
         change["note"] = text(change["note"], 300)
+    if change.get("rack_end") is not None:
+        end = change["rack_end"]
+        if not isinstance(end, dict) or set(end) != {"winner"} or not (end["winner"] is None or whole(end["winner"], 0, 1)):
+            raise ValueError("Choose the team that won the rack")
     for k in ("checked", "deleted"):
         if k in change and type(change[k]) is not bool:
             raise ValueError("Use yes or no")
@@ -62,7 +75,7 @@ def check(change, players):
 class Book:
     def __init__(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
-        self.lock = threading.RLock()
+        self.lock, self.last = threading.RLock(), (None, None)
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.execute("pragma synchronous=full")  # a finished shot survives a power cut
         self.db.executescript(TABLES)
@@ -87,18 +100,28 @@ class Book:
             raise ValueError("Choose different players")
         race = setup.get("race", 5)
         order, breaks, first = setup.get("order", "turns"), setup.get("breaks", "winner"), setup.get("first")
-        if not whole(race, 1, 50) or order not in ("turns", "shots") or breaks not in ("winner", "alternate"):
+        if not whole(race, 1, 50) or order not in ("turns", "shots") or breaks not in ("winner", "alternate", "loser"):
             raise ValueError("Check the race, the playing order and the break rule")
         if first is not None and not whole(first, 0, len(clean) - 1):
             raise ValueError("Choose who breaks first")
+        transitions, on_table = setup.get("transitions", "confirm"), setup.get("on_table")
+        if transitions not in ("confirm", "auto"):
+            raise ValueError("Choose who confirms the end of a rack")
+        if on_table is not None and (not isinstance(on_table, list) or not on_table or not all(whole(b, 1, 9) for b in on_table)
+                                     or len(set(on_table)) != len(on_table)):
+            raise ValueError("Choose the balls that are on the table")
         key = uuid.uuid4().hex
-        setup = dict(players=clean, race=race, order=order, breaks=breaks, first=first)
+        setup = dict(players=clean, race=race, order=order, breaks=breaks, first=first, transitions=transitions,
+                     on_table=on_table and sorted(on_table))
         with self.lock, self.db:
             self.db.execute("insert into match values (?,?,?)", (key, datetime.now().isoformat(timespec="seconds"), json.dumps(setup)))
         return key
 
     def add_camera(self, match, facts, call):
         """facts: the finished shot from arena_capture. call: who the camera saw, or why not."""
+        event = facts.get("capture_id")
+        if event and (known := self.known(match, event)):
+            return known  # the same message again
         entries = facts.get("pocket_entries") or {}
         now = dict(
             player=call["player"], team=call.get("team"), score=call.get("score", 0), why=call.get("why", ""),
@@ -106,10 +129,15 @@ class Book:
             foul="Scratch" if facts.get("scratch") else None, result=None, note="", checked=False, deleted=False, again=[],
         )
         keep = ("time", "duration", "seconds", "aim", "first", "edge", "lost", "unsure_yellow", "rails", "clip", "clip_times",
-                "confidence", "paths")
-        return self.insert(match, "camera", now, {k: facts[k] for k in keep if facts.get(k) is not None})
+                "confidence", "paths", "rest", "who")
+        return self.insert(match, "camera", now, {k: facts[k] for k in keep if facts.get(k) is not None} | ({"event": event} if event else {}))
 
-    def add_manual(self, match, data):
+    def known(self, match, event):
+        with self.lock:
+            row = self.db.execute("select id from shot where match=? and json_extract(camera, '$.facts.event')=?", (match, event)).fetchone()
+        return row and row[0]
+
+    def add_manual(self, match, data, sure=True):
         data = dict(data)
         after, time = data.pop("after", None), data.pop("time", None)
         if time is not None and (type(time) not in (int, float) or not 0 <= time < 1e7):
@@ -117,10 +145,19 @@ class Book:
         players = len(self.setup(match)["players"])
         now = dict(player=None, team=None, score=1, why="", pots=[], foul=None, result=None, note="", checked=True,
                    deleted=False, again=[]) | check(data or dict(note=""), players)
-        return self.insert(match, "operator", now, {} if time is None else dict(time=float(time)), after)
+        return self.insert(match, "operator", now, {} if time is None else dict(time=float(time)), after, sure)
 
-    def insert(self, match, source, now, facts, after=None):
+    @contextmanager
+    def writing(self, match, sure=True):
+        """One change, written completely or not at all. Without "sure" it is refused when later shots change rack."""
         with self.lock, self.db:
+            before = None if sure else self.view(match)
+            yield
+            if before and (effects := compare(before, self.view(match)))["moved"]:
+                raise Review(effects)
+
+    def insert(self, match, source, now, facts, after=None, sure=True):
+        with self.writing(match, sure):
             self.setup(match)
             spots = [(i, p) for i, p in self.db.execute("select id, pos from shot where match=? order by pos", (match,))]
             pos = spots[-1][1] + 1 if spots else 1.0
@@ -140,11 +177,16 @@ class Book:
         self.db.execute("insert into change (match,shot,at,kind,before,after) values (?,?,?,?,?,?)",
                         (match, shot, datetime.now().isoformat(timespec="seconds"), kind, json.dumps(before), json.dumps(after)))
 
-    def edit(self, shot, change):
-        with self.lock, self.db:
+    def match_of(self, shot):
+        with self.lock:
+            row = self.db.execute("select match from shot where id=?", (shot,)).fetchone()
+        if not row:
+            raise ValueError("Unknown shot")
+        return row[0]
+
+    def edit(self, shot, change, sure=True, kind="edit"):
+        with self.writing(self.match_of(shot), sure):
             row = self.db.execute("select match, now from shot where id=?", (shot,)).fetchone()
-            if not row:
-                raise ValueError("Unknown shot")
             change = check(change, len(self.setup(row[0])["players"]))
             before = json.loads(row[1])
             after = before | change
@@ -152,16 +194,44 @@ class Book:
                 after["checked"] = after["player"] is not None
             if change.get("player") is not None:
                 after["team"] = None
-            self.write(row[0], shot, "edit", before, after)
+            if after != before:  # pressing twice changes nothing
+                self.write(row[0], shot, kind, before, after)
         return row[0]
+
+    # ------------------------------------------------------------ racks
+
+    def rack_shot(self, match, shot):
+        shots = self.view(match)["shots"]
+        found = shots[-1] if shot is None and shots else next((s for s in shots if s["id"] == shot), None)
+        if not found:
+            raise ValueError("Unknown shot")
+        return found
+
+    def close_rack(self, match, winner, shot=None, sure=True, kind="rack"):
+        """The rack ended with this shot (default: the last one). winner: a team, or None when nobody knows yet."""
+        with self.lock:
+            s, setup = self.rack_shot(match, shot), self.setup(match)
+            change = dict(rack_end=dict(winner=winner))
+            if winner is not None and s["player"] is None and 9 in [p["ball"] for p in s["pots"]] and not s["foul"] and len(setup["players"]) == 2:
+                change["player"] = winner  # who made the 9 is who won
+            return self.edit(s["id"], change, sure, kind)
+
+    def reject_rack(self, match, shot=None, sure=True):
+        """The rack did not end with this shot: the 9 is not down."""
+        with self.lock:
+            s = self.rack_shot(match, shot)
+            change = dict(rack_end=None)
+            if s["ends_rack"] and 9 in [p["ball"] for p in s["pots"]] and not s["foul"]:
+                change["pots"] = [p for p in s["pots"] if p["ball"] != 9]
+            return self.edit(s["id"], change, sure, "rack")
 
     def write(self, match, shot, kind, before, after):
         self.db.execute("update shot set now=? where id=?", (json.dumps(after), shot))
         self.log(match, shot, kind, before, after)
 
-    def undo(self, match):
-        with self.lock, self.db:
-            row = self.db.execute("select id, shot, before from change where match=? and kind in ('edit','add') and undone=0 "
+    def undo(self, match, sure=True):
+        with self.writing(match, sure):
+            row = self.db.execute("select id, shot, before from change where match=? and kind in ('edit','add','rack') and undone=0 "
                                   "order by id desc limit 1", (match,)).fetchone()
             if not row:
                 raise ValueError("There is nothing to undo")
@@ -174,7 +244,8 @@ class Book:
         with self.lock, self.db:
             view = self.view(match)
             for s in reversed(view["shots"]):
-                if s["rack"] == view["rack"] and ball in [p["ball"] for p in s["pots"]]:
+                just_ended = s is view["shots"][-1] and s["ends_rack"] and s["rack_end"] is None
+                if (s["rack"] == view["rack"] or just_ended) and ball in [p["ball"] for p in s["pots"]]:
                     before = json.loads(self.db.execute("select now from shot where id=?", (s["id"],)).fetchone()[0])
                     self.write(match, s["id"], "camera", before, before | dict(checked=False, again=[*before["again"], ball]))
                     return
@@ -212,28 +283,82 @@ class Book:
                                    (match, match)).fetchone()[0]
 
     def view(self, match):
+        """The whole match, worked out from its shots. Read it, do not change it: the same answer is given until something is written."""
         with self.lock:
+            now = match, self.revision(match)
+            if self.last[0] == now and not self.db.in_transaction:
+                return self.last[1]
             setup = self.setup(match)
             started = self.db.execute("select started from match where id=?", (match,)).fetchone()[0]
             rows = self.db.execute("select id, source, camera, now from shot where match=? order by pos", (match,)).fetchall()
-            revision = self.revision(match)
-        return dict(id=match, started=started, revision=revision, **setup,
-                    **replay(setup, [(i, s, json.loads(c), json.loads(n)) for i, s, c, n in rows]))
+            view = dict(id=match, started=started, revision=now[1], **setup,
+                        **replay(setup, [(i, s, json.loads(c), json.loads(n)) for i, s, c, n in rows]))
+            if not self.db.in_transaction:  # a change that is refused later must not be remembered
+                self.last = now, view
+            return view
 
-    def csv(self, match):
-        view = self.view(match)
-        safe = lambda v: "'" + v if isinstance(v, str) and v[:1] in "=+-@\t\r" and v else v
-        out = io.StringIO()
-        w = csv.writer(out, lineterminator="\n")
-        w.writerow(["Shot", "Rack", "Time", "Player", "Suggested player", "Result", "Balls", "Pockets", "Foul", "First ball hit",
-                    "Shot seconds", "Seconds before", "Camera score", "Added by", "To check", "Note"])
+    def table(self, view):
+        """The shots as rows, the same for every kind of file. New columns come last."""
+        yield ["Shot", "Rack", "Time", "Player", "Suggested player", "Result", "Balls", "Pockets", "Foul", "First ball hit",
+               "Shot seconds", "Seconds before", "Camera score", "Added by", "To check", "Note",
+               "Rack shot", "Shot ID", "Break", "Confirmed", "Rack winner", "Why unknown"]
+        winners = {r["last"]: "open" if r["winner"] is None else " and ".join(p["name"] for p in view["players"][r["winner"]::2])
+                   for r in view["racks"] if r["state"] in ("candidate", "closed")}
         for s in view["shots"]:
             name = lambda k: "" if s[k] is None else view["players"][s[k]]["name"]
-            w.writerow([safe(v) for v in (
+            yield [safe(v) for v in (
                 s["n"], s["rack"], clock(s["time"]), name("player"), name("suggested"), s["result"], " ".join(str(p["ball"]) for p in s["pots"]),
                 " ".join(p["pocket"] or "?" for p in s["pots"]), s["foul"] or "", s["first"] or "", s["duration"] or "", s["thinking"] or "",
-                s["score"], s["by"], "; ".join(s["check"]), s["note"])])
+                s["score"], s["by"], "; ".join(s["check"]), s["note"], s["rack_shot"], s["id"], "yes" if s["break"] else "",
+                "yes" if s["confirmed"] is not None else "", winners.get(s["id"], ""), (s["who"].get("why") or "") if s["player"] is None else "")]
+
+    def csv(self, match):
+        out = io.StringIO()
+        csv.writer(out, lineterminator="\n").writerows(self.table(self.view(match)))
         return out.getvalue()
+
+    def excel(self, match):
+        from openpyxl import Workbook
+
+        view, file, out = self.view(match), Workbook(), io.BytesIO()
+        name = lambda k: "" if k is None else safe(view["players"][k]["name"])
+        shots = file.active
+        shots.title = "Shots"
+        for row in self.table(view):
+            shots.append(row)
+        racks = file.create_sheet("Racks")
+        racks.append(["Rack", "State", "Winner", "Shots", "Breaker", "Break", "Balls on the break", "Ends with shot ID"])
+        for r in view["racks"]:
+            b = r["break_shot"] or {}
+            won = "" if r["winner"] is None else safe(" and ".join(p["name"] for p in view["players"][r["winner"]::2]))
+            racks.append([r["rack"], r["state"], won, r["shots"], name(b.get("player")), b.get("outcome", ""),
+                          " ".join(map(str, b.get("balls", []))), r["last"] if r["state"] != "open" else None])
+        players = file.create_sheet("Players")
+        keys = [k for k in view["stats"][0] if k != "name"]
+        players.append(["Player", *(k.replace("_", " ").capitalize() for k in keys)])
+        for s in view["stats"]:
+            players.append([safe(s["name"]), *(s[k] for k in keys)])
+        for sheet in file:
+            sheet.freeze_panes = "A2"
+        file.save(out)
+        return out.getvalue()
+
+    def export(self, match):
+        """Everything about one match, for another program."""
+        with self.lock:
+            return dict(self.view(match), format="sharks-shotlog-2", changes=self.changes(match))
+
+
+def safe(v):
+    """A name such as =cmd() must stay text in a spreadsheet."""
+    return "'" + v if isinstance(v, str) and v[:1] in tuple("=+-@\t\r") else v
+
+
+def compare(before, after):
+    """What a change does to the shots after it."""
+    was = {s["id"]: (s["n"], s["rack"]) for s in before["shots"]}
+    return dict(moved=[was[s["id"]][0] for s in after["shots"] if s["id"] in was and was[s["id"]][1] != s["rack"]],
+                racks_before=before["rack"], racks_after=after["rack"], score_before=before["score"], score_after=after["score"])
 
 
 def clock(t):
@@ -264,8 +389,12 @@ def replay(setup, rows):
     names = [p["name"] for p in setup["players"]]
     count = len(names)
     stats = [dict(name=n, shots=0, pot_shots=0, balls=0, misses=0, safeties=0, fouls=0, breaks=0, racks=0, best_run=0, times=[]) for n in names]
-    slot, left, score, waiting, shots = [0, 0], BALLS[:], [0, 0], [], []
-    rack, breaking, winner, run = 1, True, None, (None, 0)
+    on_table = setup.get("on_table")  # the logger joined in the middle of a rack
+    slot, left, score, waiting, shots = [0, 0], (on_table or BALLS)[:], [0, 0], [], []
+    rack, breaking, winner, run = 1, not on_table, None, (None, 0)
+    begin = lambda: dict(rack=rack, state="open", winner=None, suggested_winner=None, shots=0, first=None, last=None, by=None,
+                         started=None, ended=None, break_shot=None, score_after=None)
+    racks = [begin()]
     expected = opener = setup["first"]
     if expected is not None:
         slot[expected % 2] = expected // 2
@@ -284,13 +413,17 @@ def replay(setup, rows):
         potted = [p["ball"] for p in now["pots"] if p["ball"] in left]
         result = "foul" if foul else "pot" if potted else now["result"] or "miss"
         shots.append(dict(
-            id=shot, n=len(shots) + 1, rack=rack, time=facts.get("time"), player=player, name=None if player is None else names[player],
+            id=shot, n=len(shots) + 1, match_shot=len(shots) + 1, rack=rack, rack_shot=racks[-1]["shots"] + 1, time=facts.get("time"), player=player, name=None if player is None else names[player],
             team=player % 2 if player is not None else now["team"], suggested=suggested, score=now["score"], result=result, pots=now["pots"],
             foul=foul, first=facts.get("first"), duration=facts.get("duration"), thinking=facts.get("seconds"), check=asks, note=now["note"],
             source=source, by="camera" if source == "camera" and same(now, camera["first"]) else "operator",
             clip=len(facts.get("clip_times") or []) if facts.get("clip") else 0, clip_times=facts.get("clip_times") or [],
-            original=camera["first"], has_path=bool(facts.get("paths")), **{"break": breaking}))
+            original=camera["first"], has_path=bool(facts.get("paths")), expected=expected, seen=camera["first"]["player"] if source == "camera" else None,
+            confirmed=player if now["checked"] else None, who={k: v for k, v in (facts.get("who") or {}).items() if k != "sample"},
+            can_learn=bool((facts.get("who") or {}).get("sample")), rack_end=now.get("rack_end"), ends_rack=False, **{"break": breaking}))
         acting = player if player is not None else suggested
+        if opener is None and breaking and rack == 1:
+            opener = player
         if player is not None:
             s = stats[player]
             s["shots"] += 1
@@ -306,6 +439,14 @@ def replay(setup, rows):
         if player is not None:
             stats[player]["best_run"] = max(stats[player]["best_run"], run[1])
         left = [b for b in left if b not in potted or (b == 9 and foul)]
+        this = racks[-1]
+        this.update(shots=this["shots"] + 1, first=this["first"] or shot, last=shot, ended=facts.get("time"))
+        if this["shots"] == 1:
+            this["started"] = facts.get("time")
+        if breaking:
+            this["break_shot"] = dict(shot=shot, player=player, time=facts.get("time"), balls=potted, scratch=foul == "Scratch", remaining=left[:],
+                                      outcome="scratch" if foul == "Scratch" else "foul" if foul else "pot" if potted else "dry",
+                                      speed=None)  # needs a measured table, which this camera does not have
         breaking = False
         if acting is None:
             expected = None
@@ -317,25 +458,39 @@ def replay(setup, rows):
                     slot[team] ^= 1
             team = team if result == "pot" else 1 - team
             expected = team + 2 * slot[team]
-        if 9 in potted and not foul:
-            won = player % 2 if player is not None and not asks else None
+        end = now.get("rack_end")
+        if 9 in potted and not foul or end:
+            shots[-1]["ends_rack"] = True
+            clear = now["checked"] or source == "operator" or facts.get("first") is not None  # it was seen which ball was hit first
+            guess = player % 2 if player is not None else None
+            won = end["winner"] if end else None
+            if not end and setup.get("transitions", "auto") == "auto" and not asks and clear:
+                won = guess
             if won is None:
                 waiting.append(rack)
-            else:
-                stats[player]["racks"] += 1
-                if winner is None:
-                    score[won] += 1
-                    winner = won if score[won] >= setup["race"] else None
+            elif winner is None:
+                score[won] += 1
+                winner = won if score[won] >= setup["race"] else None
+                if count == 2 or guess == won:
+                    stats[won if count == 2 else player]["racks"] += 1
+            this.update(state="candidate" if won is None else "closed", winner=won, suggested_winner=guess, score_after=score[:],
+                        by=None if won is None else "operator" if end else "camera")
             rack, breaking, left, run = rack + 1, True, BALLS[:], (None, 0)
             if setup["breaks"] == "alternate":
                 expected = None if opener is None else (opener + rack - 1) % count
             elif won is None:
                 expected = None
+            else:
+                team = won if setup["breaks"] == "winner" else 1 - won
+                expected = team + 2 * slot[team]
+            racks.append(begin())
     for s in stats:
         tries, times = s["pot_shots"] + s["misses"], s.pop("times")
         s["pot_share"] = round(100 * s["pot_shots"] / tries) if tries else None
         s["average_seconds"] = round(sum(times) / len(times), 1) if times else None
-    return dict(shots=shots, stats=stats, score=score, rack=rack, remaining=left, breaking=breaking, next=expected, winner=winner,
+    ended = bool(shots) and shots[-1]["ends_rack"]
+    stage = "match_complete" if winner is not None else "playing" if not ended else "end_candidate" if waiting[-1:] == [rack - 1] else "rack_closed"
+    return dict(shots=shots, racks=racks, stage=stage, stats=stats, score=score, rack=rack, remaining=left, breaking=breaking, next=expected, winner=winner,
                 waiting_racks=waiting, to_check=sum(bool(s["check"]) for s in shots),
                 unknown_shots=sum(s["player"] is None for s in shots))
 

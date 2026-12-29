@@ -9,6 +9,7 @@
   <p id="status" role="status"></p>
   <div class="row">
     <button id="rack" hidden>Balls are racked</button>
+    <button id="unrack" hidden>Not racked yet</button>
     <button id="startLog" class="main" hidden>Start logging</button>
     <button id="stop" hidden>Stop</button>
     <button id="setupButton" aria-expanded="false" aria-controls="setup">Setup</button>
@@ -21,6 +22,7 @@
   <aside id="setup" aria-label="Setup" hidden></aside>
 </div>
 <dialog id="editor" aria-labelledby="editorTitle"></dialog>
+<dialog id="agree" aria-labelledby="agreeTitle"></dialog>
 <template id="card"><section class="card"><header><button class="grip" title="Drag to move. Arrow keys move, Shift and arrow keys resize."></button><h2></h2><span class="extra"></span></header><div class="body"></div><span class="corner" title="Drag to resize"></span></section></template>
 <script src="/static/app.js"></script>
 </html>

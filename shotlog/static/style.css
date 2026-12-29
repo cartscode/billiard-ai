@@ -40,6 +40,9 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 tr.ask td{background:#2b2413}tr.new td{animation:new 1.6s}@keyframes new{from{background:#17483e}}
 #log-card td .ball,#logBox .ball{width:24px;height:24px;font-size:12px}
 .stack{display:grid;gap:12px}
+.stack.ask{border:1px solid var(--warn);border-radius:10px;padding:12px;margin:8px 0}
+label.inline{display:flex;align-items:center;gap:6px}label.inline select{width:auto}label.inline input{width:auto;min-height:0}a{color:var(--main)}
+#mark{position:absolute;border:3px dashed var(--warn);pointer-events:none}#people{touch-action:none;cursor:crosshair}
 #setup{width:440px;flex:none;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:18px;max-height:calc(100vh - 92px);overflow:auto;position:sticky;top:78px}
 #setup fieldset{border:0;padding:0;margin:0;display:grid;gap:10px;min-width:0}#setup legend{font-weight:600;padding:0;margin-bottom:8px}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}.player{display:grid;grid-template-columns:1.6fr 1fr;gap:8px}

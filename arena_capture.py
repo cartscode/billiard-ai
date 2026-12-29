@@ -300,7 +300,7 @@ def run(config, stop, publish, record, scan=False):
     recognise = config.get("recognise")  # the shot logger brings its own way to tell players apart
     networked = not simulated and (scan or tuning["people"] == "on")
     watching = networked or bool(recognise)
-    stance = YOLO(str(MODEL.with_name("arena-stance.pt"))) if networked else None
+    stance = YOLO(str(config.get("stance_weights") or MODEL.with_name("arena-stance.pt"))) if networked else None
     head = Jerseys() if networked and MODEL.exists() and not recognise else None
     general = YOLO(str(MODEL.parents[1] / "yolo26n.pt")) if networked and (live or recognise) else None
     tracks = PlayerTracks()
@@ -440,7 +440,7 @@ def run(config, stop, publish, record, scan=False):
                     if label != "top":
                         history.clear()
             if watching and not fallback and (not switched or label == "side" or len(pair) > 1) and (
-                scan or i % 2 or live
+                scan or i % 2 or live or (recognise and fps <= 6)
             ):
                 persons, aim = (
                     recognise(angle, stance, tracks, t, device, general, tuning)
@@ -513,6 +513,11 @@ def run(config, stop, publish, record, scan=False):
                         r.boxes.cls.tolist(),
                     )
                 ]
+                if recognise:  # for the rack: where every ball lies in this picture
+                    config["table_now"] = dict(
+                        t=t + config["start"], ready=ready, moving=bool(tracker.shot), pockets=sum(d["class"] == "pocket" for d in dets),
+                        balls=[(NUMBER[d["class"]], (d["bbox"][0] + d["bbox"][2]) / 2, (d["bbox"][1] + d["bbox"][3]) / 2)
+                               for d in dets if d["class"] in NUMBER])
                 if ready:
                     counts["analyzed"] += 1
                     names = [d["class"] for d in dets]
@@ -706,6 +711,7 @@ def run(config, stop, publish, record, scan=False):
                                 aim=duration,
                                 kit=shooter,
                                 fallback=degraded,
+                                **({"rest": s["before"]} if recognise else {}),  # where the balls lay before the shot
                             )
                         )
                         # Apply the updated inventory to the same frame that ends the shot.

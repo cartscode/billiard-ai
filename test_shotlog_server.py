@@ -74,7 +74,8 @@ def test_a_practice_rack_is_logged_with_the_right_players(app, web):
     assert shots[3]["suggested"] == 1 and shots[3]["check"][0].startswith("Who played?")
     assert [s["break"] for s in shots] == [True, False, False, False, False]
     view = get(web, f"/matches/{m}")
-    assert view["score"] == [1, 0] and view["to_check"] == 1
+    assert view["score"] == [0, 0] and view["waiting_racks"] == [1] and view["to_check"] == 1
+    assert post(web, f"/matches/{m}/rack", dict(action="close", winner=0, shot=shots[-1]["id"]))["score"] == [1, 0]
     assert app.live.config["phase"] == "break"  # nothing is logged while the balls are racked
     assert get(web, "/state")["shirts"]["method"] == "taught"
 
@@ -154,26 +155,6 @@ def test_logging_needs_a_match_and_only_one_capture_runs(app, web):
     assert "Stop" in post(web, "/matches", dict(players=RED_BLUE), ok=False)["error"]
     post(web, "/capture/stop")
     assert not get(web, "/state")["running"]
-
-
-def test_the_next_rack_starts_when_all_nine_balls_are_back(app, web):
-    m = post(web, "/matches", dict(players=RED_BLUE))["id"]
-    app.live.match, app.live.config = m, dict(phase="playing", start=0)
-    post(web, f"/matches/{m}/shots", dict(player=0, pots=[dict(ball=9)]))
-    config = app.live.config
-    assert config["phase"] == "break"
-    for k in range(50):
-        config["metrics"] = dict(balls=8, cue=1)  # the old rack: eight balls and no nine
-        app.live.publish(b"", {}, None, k / 10, False)
-    assert config["phase"] == "break"
-    for k in range(50, 90):
-        config["metrics"] = dict(balls=9, cue=1)
-        app.live.publish(b"", {}, None, k / 10, False)
-    assert config["phase"] == "playing"
-    post(web, f"/matches/{m}/shots", dict(player=0, pots=[dict(ball=9)]))
-    assert config["phase"] == "break"
-    post(web, "/rack")
-    assert config["phase"] == "playing"
 
 
 def test_shirts_are_kept_for_a_restart(app, web, tmp_path):

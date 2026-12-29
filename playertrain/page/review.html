@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Check player pictures</title>
+<link rel="stylesheet" href="/static/review.css">
+<header>
+  <h1>Check player pictures</h1>
+  <label>Show <select id="filter"><option value="">all pictures</option><option value="open">not verified</option></select></label>
+  <select id="list" aria-label="Picture"></select>
+  <button id="back">Previous</button>
+  <button id="next">Next</button>
+  <span id="count"></span>
+</header>
+<p id="message" role="status"></p>
+<main>
+  <canvas id="view" width="960" height="540" aria-label="Drag to draw a box. Click a box to choose it, drag its corners to change it."></canvas>
+  <section>
+    <h2>People</h2>
+    <p>Drag on the picture to add a box. Drag a corner to change it. Box everybody you can see.</p>
+    <div id="boxes"></div>
+    <label>Verified by <input id="name" maxlength="60" autocomplete="off" placeholder="your name"></label>
+    <button id="verify" class="main">All boxes are right: verify</button>
+    <button id="draft">Save as draft</button>
+    <h2>Events at this moment</h2>
+    <label>Second <input id="time" type="number" step="0.01" min="0"></label>
+    <select id="kind" aria-label="Event"></select>
+    <label><input id="seen" type="checkbox" checked> can be seen</label>
+    <button id="mark">Add event</button>
+    <ul id="events"></ul>
+  </section>
+</main>
+<script src="/static/review.js"></script>
+</html>

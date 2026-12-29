@@ -4,6 +4,7 @@ Only this computer can reach it. Changes also need the header X-Shotlog, which o
 """
 
 import base64
+import hashlib
 import json
 import threading
 import urllib.request
@@ -15,13 +16,14 @@ from flask import Flask, Response, abort, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 
 from desk_config import settings as check_settings
-from shotlog.book import FOULS, POCKETS, Book
-from shotlog.live import Live
+from shotlog.book import FOULS, POCKETS, Book, Review
+from shotlog.live import OVERLAYS, Live
 from shotlog.shirts import Shirts
 
 HERE = Path(__file__).resolve().parent
 VIDEOS = (".mp4", ".mkv", ".mov", ".avi")
 LOCAL = ("127.0.0.1", "localhost")
+LAYOUTS = ("overhead", "two", "switched")  # one camera above the table, table and player camera, one program that switches
 
 
 def registered(source):
@@ -39,12 +41,25 @@ def registered(source):
     return [dict(id=p["id"], name=p["name"], nickname=p.get("nickname", ""), shirt=p.get("kit", "")) for p in rows]
 
 
+def player_model(file):
+    """The weights that were tested and approved with playertrain, or None for the original ones."""
+    try:
+        chosen = json.loads(file.read_text(encoding="utf8"))
+        path = Path(chosen["weights"])
+        return str(path) if hashlib.sha256(path.read_bytes()).hexdigest() == chosen["sha256"] else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def since(started):
     """Seconds since the match was set up: the clock of its live shots, also after a restart."""
     return round(max(0, (datetime.now() - datetime.fromisoformat(started)).total_seconds()), 1)
 
 
-def create(data, videos, profiles=None, practice=False):
+APPROVED = HERE.parent / ".local" / "shotlog" / "player_model.json"  # written by playertrain promote, for every data folder
+
+
+def create(data, videos, profiles=None, practice=False, model=APPROVED):
     app = Flask(__name__, static_folder=None)
     app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
     book = app.book = Book(data / "shotlog.db")
@@ -59,6 +74,7 @@ def create(data, videos, profiles=None, practice=False):
             part.replace(shirts_file)
 
     live.keep = keep_shirts
+    live.weights = lambda: player_model(model)
     if last := book.matches()[:1]:
         kept = None
         try:
@@ -84,6 +100,10 @@ def create(data, videos, profiles=None, practice=False):
                           "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'"})
         r.headers.setdefault("Cache-Control", "no-store")
         return r
+
+    @app.errorhandler(Review)
+    def look_first(exc):
+        return jsonify(error=str(exc) + ". Send it again with \"sure\": true to do it.", review=exc.effects), 409
 
     @app.errorhandler(ValueError)
     def refused(exc):
@@ -168,8 +188,37 @@ def create(data, videos, profiles=None, practice=False):
 
     @app.post("/api/v1/matches/<key>/shots")
     def add_shot(key):
-        book.add_manual(key, body())
+        d = body()
+        sure = d.pop("sure", False) is True
+        book.add_manual(key, d, sure)
         return after_change(key)
+
+    @app.post("/api/v1/matches/<key>/rack")
+    def end_rack(key):
+        """Close or refuse the end of a rack. It names its shot, so an old or repeated message cannot hit another rack."""
+        d = body()
+        book.setup(key)
+        action, winner, shot, sure = d.get("action"), d.get("winner"), d.get("shot"), d.get("sure") is True
+        if shot is not None and (type(shot) is not int or book.match_of(shot) != key):
+            raise ValueError("Unknown shot")
+        if action == "close":
+            book.close_rack(key, winner, shot, sure)
+        elif action == "reject":
+            book.reject_rack(key, shot, sure)
+        else:
+            raise ValueError("Choose close or reject")
+        return after_change(key)
+
+    @app.get("/api/v1/matches/<key>/shots.xlsx")
+    def excel(key):
+        return Response(book.excel(key), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": f"attachment; filename=shots-{key[:8]}.xlsx"})
+
+    @app.get("/api/v1/matches/<key>/export.json")
+    def export(key):
+        r = jsonify(book.export(key))
+        r.headers["Content-Disposition"] = f"attachment; filename=match-{key[:8]}.json"
+        return r
 
     @app.get("/api/v1/matches/<key>/shots.csv")
     def table(key):
@@ -182,7 +231,7 @@ def create(data, videos, profiles=None, practice=False):
 
     @app.post("/api/v1/matches/<key>/undo")
     def undo(key):
-        book.undo(key)
+        book.undo(key, (request.get_json(silent=True) or {}).get("sure") is True)
         return after_change(key)
 
     @app.get("/api/v1/shots/<int:shot>")
@@ -193,7 +242,16 @@ def create(data, videos, profiles=None, practice=False):
 
     @app.patch("/api/v1/shots/<int:shot>")
     def edit(shot):
-        return after_change(book.edit(shot, body()))
+        d = body()
+        sure = d.pop("sure", False) is True
+        return after_change(book.edit(shot, d, sure))
+
+    @app.post("/api/v1/shots/<int:shot>/learn")
+    def learn(shot):
+        if book.match_of(shot) != live.match:
+            raise ValueError("Open the match of this shot first")
+        live.learn(shot)
+        return jsonify(live.state()["shirts"])
 
     @app.get("/api/v1/shots/<int:shot>/replay/<int:n>.jpg")
     def replay(shot, n):
@@ -232,7 +290,17 @@ def create(data, videos, profiles=None, practice=False):
             raise ValueError("Choose the table camera, and if you have one, a different player camera")
         if type(start) not in (int, float) or not 0 <= start < 86400 or type(is_live) is not bool:
             raise ValueError("Check the start time")
-        source = dict(live=is_live, start=0 if is_live else start, shown=chosen, settings=check_settings(d.get("settings") or {}))
+        wish = dict(d.get("settings") or {}) if isinstance(d.get("settings") or {}, dict) else {"?": 0}
+        # Says what the cameras show. Without it, one camera is taken to look down on the table.
+        layout = d.get("layout") or ("two" if len(chosen) == 2 else "switched" if wish.get("angles") == "switched" else "overhead")
+        if layout not in LAYOUTS:
+            raise ValueError("Choose what the cameras show")
+        if chosen == ["practice"]:
+            layout = "two"
+        elif (layout == "two") != (len(chosen) == 2):
+            raise ValueError("Two cameras need two different sources" if layout == "two" else "This choice uses one camera only")
+        wish.update(angles="switched" if layout == "switched" else "fixed", people="on")
+        source = dict(live=is_live, start=0 if is_live else start, shown=chosen, layout=layout, settings=check_settings(wish))
         if practice and chosen == ["practice"]:
             from shotlog.practice import feeds
 
@@ -267,6 +335,25 @@ def create(data, videos, profiles=None, practice=False):
         live.teach(d["track"], d["player"])
         return jsonify(live.state()["shirts"])
 
+    @app.post("/api/v1/teach/region")
+    def teach_region():
+        """A shirt marked by hand: {"region": [left, top, right, bottom] as parts of the picture, "player": 0}."""
+        d = body()
+        region = d.get("region")
+        if not live.running or not isinstance(region, list) or len(region) != 4 or not all(type(v) in (int, float) and 0 <= v <= 1 for v in region) \
+                or region[0] >= region[2] or region[1] >= region[3] or "player" not in d:
+            raise ValueError("Show the picture, then mark a shirt in it")
+        live.teach_region(region, d["player"])
+        return jsonify(live.state()["shirts"])
+
+    @app.post("/api/v1/overlays")
+    def overlays():
+        d = body()
+        if set(d) - set(OVERLAYS) or not all(type(v) is bool for v in d.values()):
+            raise ValueError("Unknown layer")
+        live.labels.update(d)
+        return jsonify(live.labels)
+
     @app.post("/api/v1/forget")
     def forget():
         player = body().get("player")
@@ -280,7 +367,13 @@ def create(data, videos, profiles=None, practice=False):
     def rack():
         if not live.match:
             raise ValueError("Start a match first")
-        live.rack_ready()
+        action = (request.get_json(silent=True) or {}).get("action", "ready")
+        if action not in ("ready", "not_ready", "dismiss"):
+            raise ValueError("Unknown rack action")
+        if action == "dismiss":
+            live.missed = None
+        else:
+            live.rack_ready(action == "ready")
         return jsonify(ok=True)
 
     @app.get("/api/v1/frame.jpg")

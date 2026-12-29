@@ -142,7 +142,10 @@ def test_old_evidence_does_not_count():
 
 def test_no_player_camera_is_said_plainly():
     s = Shooter(Fixed({}), lambda *a, **k: [])
-    assert s.decide(1.0)["why"] == "The player camera showed nobody"
+    assert s.decide(1.0)["why"] == "Player recognition did not run on this source"
+    for k in range(10):
+        s(FRAME, None, None, k / 10, "cpu", None, dict(jersey=0.65, stance=0.5))
+    assert s.decide(0.9)["why"] == "Nobody was visible before the shot"
 
 
 def test_a_taught_person_is_followed_for_more_samples():

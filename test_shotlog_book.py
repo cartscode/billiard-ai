@@ -78,7 +78,7 @@ def test_scratch_is_a_foul_and_passes_the_turn(book):
 
 
 def test_nine_wins_the_rack_and_the_next_rack_starts_full(book):
-    m = new(book)
+    m = new(book, transitions="auto")
     camera(book, m, 0, [9], first=1)
     v = book.view(m)
     assert v["score"] == [1, 0] and v["rack"] == 2 and v["remaining"] == list(range(1, 10)) and v["breaking"]
@@ -92,7 +92,7 @@ def test_nine_on_a_foul_comes_back_and_wins_nothing(book):
 
 
 def test_a_doubtful_winning_shot_does_not_count_until_checked(book):
-    m = new(book)
+    m = new(book, transitions="auto")
     camera(book, m, None, [9])
     v = book.view(m)
     assert v["score"] == [0, 0] and v["waiting_racks"] == [1] and v["rack"] == 2
@@ -208,7 +208,7 @@ def test_a_match_needs_two_or_four_named_players(book, players):
 
 
 def test_the_match_ends_at_the_race(book):
-    m = new(book)
+    m = new(book, transitions="auto")
     for _ in range(3):
         camera(book, m, 1, [9], first=1)
     v = book.view(m)

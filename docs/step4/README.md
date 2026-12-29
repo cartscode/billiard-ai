@@ -1,6 +1,6 @@
 # Step 4: use the desk from a second device
 
-Approved 29 December 2026 as step 4 of audit SHK-AUD-20261229-ab7c199-R2. Built on `3ac7c53`.
+Approved 29 December 2026 as step 4 of audit SHK-AUD-20261229-ab7c199-R2. Built on `04bc673`.
 
 **Status: ready for offline review.** The network is closed unless someone opens it. It was tested only inside one laptop, where `127.0.0.2` stood in for the venue address. No real tablet, venue network or firewall was used.
 

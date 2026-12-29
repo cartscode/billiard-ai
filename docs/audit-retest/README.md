@@ -1,6 +1,6 @@
 # Retest against the audit's 31 checks
 
-29 December 2026. Audit SHK-AUD-20261229-23d442f, desk `57e30d6` plus this change. Simulated camera events only: no real footage, camera, GPU or OBS.
+29 December 2026. Audit SHK-AUD-20261229-23d442f, desk `29ee4ea` plus this change. Simulated camera events only: no real footage, camera, GPU or OBS.
 
 | | GitHub `23d442f` | Before this change | Now |
 |---|---:|---:|---:|

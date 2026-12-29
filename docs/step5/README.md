@@ -1,6 +1,6 @@
 # Step 5: retrain, critique and fix
 
-29 December 2026. Built on `9bf812b`. Local work: no live system, camera or OBS was used. Every older model file is unchanged.
+29 December 2026. Built on `b6c2998`. Local work: no live system, camera or OBS was used. Every older model file is unchanged.
 
 **What this does not prove: accuracy in a real match.** There is one labelled overhead match. The other light is simulated on its pictures, and the shots are simulated. A real figure needs a new overhead match with a score sheet.
 
@@ -71,4 +71,4 @@ Many library files on the development laptop exist only in the cloud. The desk t
 
 ## Go back
 
-Choose `9ball-full60.pt` under the detection settings to use the old model. `git switch --detach 9bf812b` returns to the version before this step.
+Choose `9ball-full60.pt` under the detection settings to use the old model. `git switch --detach b6c2998` returns to the version before this step.

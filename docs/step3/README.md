@@ -1,6 +1,6 @@
 # Step 3: choose the right source
 
-Approved 29 December 2026 as step 3 of audit SHK-AUD-20261229-ab7c199-R2. Built on `bc87fa7`.
+Approved 29 December 2026 as step 3 of audit SHK-AUD-20261229-ab7c199-R2. Built on `50e5b84`.
 No training, no model file changed, no live or network change.
 
 **Status: ready for offline review.** Not tested with a real camera, OBS or a graphics card.

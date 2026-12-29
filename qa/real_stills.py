@@ -1,6 +1,6 @@
 """Check the pocket rule and the 1-or-9 question with the real detector on labelled stills.
 
-usage: real_stills.py <reviewed dataset> lip | light <condition>...
+usage: real_stills.py <reviewed dataset> lip | light <condition>...   (the default ball model of the desk)
 Reads the stills only. Needs a working PyTorch. Nothing is written.
 """
 
@@ -13,7 +13,7 @@ import torch
 
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
-from desk_config import CHOICES  # noqa: E402
+from desk_config import CHOICES, DEFAULTS  # noqa: E402
 from scripts.detector import Detector  # noqa: E402
 from scripts.shot_tracker import ShotTracker  # noqa: E402
 
@@ -34,7 +34,7 @@ def boxes(det, frame):
 
 
 def lip():
-    for model in CHOICES["model"][1]:
+    for model in [DEFAULTS["model"]]:
         det = Detector("models/" + model, "cpu")
         for size in CHOICES["size"][1]:
             det.sizes = (960, 1280) if size == "dual" else (int(size),)
@@ -55,7 +55,7 @@ def lip():
 
 
 def light(names):
-    det = Detector("models/9ball-full60.pt", "cpu")
+    det = Detector("models/" + DEFAULTS["model"], "cpu")
     for name in names:
         n = dict(nine=0, right=0, asked=0, wrong_silent=0, lost=0)
         one, doubted, stills = dict(n), 0, 0

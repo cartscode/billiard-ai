@@ -19,7 +19,7 @@ The replay filters balls centered inside predicted pocket ellipses. It writes de
 
 ## Dashboard model
 
-This branch is based on Carter’s commit `978def8`. The dashboard and webcam use epoch 28 of the completed 60-epoch run in `models/9ball-full60.pt` and the stripe classifier in `models/yellow.pt`. The earlier detector remains in `models/9ball-reviewed.pt` and Carter’s original in `models/9ball.pt`. See [results and limitations](results/README.md) for the comparison.
+This branch is based on Carter’s commit `978def8`. The dashboard and webcam use epoch 28 of the completed 60-epoch run in `models/9ball-full60.pt` and the stripe classifier in `models/yellow.pt`. The earlier detector remains in `models/9ball-reviewed.pt` and Carter’s original in `models/9ball.pt`. See [results and limitations](results/README.md) for the comparison. The operator desk uses the newer `models/9ball-light.pt` with `models/yellow-light.pt`, see [step 5](docs/step5/README.md).
 
 ## Start here
 

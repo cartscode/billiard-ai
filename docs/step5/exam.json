@@ -1,0 +1,332 @@
+{
+ "9ball-light": {
+  "normal": {
+   "right": 780,
+   "wrong_name": 0,
+   "missed": 1,
+   "extra": 0,
+   "balls": 781,
+   "pictures_all_right": 109,
+   "pictures": 110
+  },
+  "dim": {
+   "right": 781,
+   "wrong_name": 0,
+   "missed": 0,
+   "extra": 0,
+   "balls": 781,
+   "pictures_all_right": 110,
+   "pictures": 110
+  },
+  "bright": {
+   "right": 778,
+   "wrong_name": 0,
+   "missed": 3,
+   "extra": 0,
+   "balls": 781,
+   "pictures_all_right": 107,
+   "pictures": 110
+  },
+  "warm": {
+   "right": 768,
+   "wrong_name": 8,
+   "missed": 5,
+   "extra": 0,
+   "balls": 781,
+   "pictures_all_right": 97,
+   "pictures": 110
+  },
+  "cool": {
+   "right": 777,
+   "wrong_name": 0,
+   "missed": 4,
+   "extra": 0,
+   "balls": 781,
+   "pictures_all_right": 106,
+   "pictures": 110
+  },
+  "blurred": {
+   "right": 755,
+   "wrong_name": 21,
+   "missed": 5,
+   "extra": 0,
+   "balls": 781,
+   "pictures_all_right": 84,
+   "pictures": 110
+  },
+  "noisy": {
+   "right": 775,
+   "wrong_name": 1,
+   "missed": 5,
+   "extra": 0,
+   "balls": 781,
+   "pictures_all_right": 105,
+   "pictures": 110
+  },
+  "green_lamps": {
+   "right": 689,
+   "wrong_name": 33,
+   "missed": 59,
+   "extra": 3,
+   "balls": 781,
+   "pictures_all_right": 38,
+   "pictures": 110
+  },
+  "one_lamp": {
+   "right": 776,
+   "wrong_name": 0,
+   "missed": 5,
+   "extra": 1,
+   "balls": 781,
+   "pictures_all_right": 104,
+   "pictures": 110
+  },
+  "dark_camera": {
+   "right": 777,
+   "wrong_name": 0,
+   "missed": 4,
+   "extra": 1,
+   "balls": 781,
+   "pictures_all_right": 105,
+   "pictures": 110
+  },
+  "grey": {
+   "right": 725,
+   "wrong_name": 22,
+   "missed": 34,
+   "extra": 2,
+   "balls": 781,
+   "pictures_all_right": 75,
+   "pictures": 110
+  },
+  "compressed": {
+   "right": 756,
+   "wrong_name": 8,
+   "missed": 17,
+   "extra": 1,
+   "balls": 781,
+   "pictures_all_right": 88,
+   "pictures": 110
+  }
+ },
+ "9ball-full60": {
+  "normal": {
+   "right": 769,
+   "wrong_name": 0,
+   "missed": 12,
+   "extra": 0,
+   "balls": 781,
+   "pictures_all_right": 104,
+   "pictures": 110
+  },
+  "dim": {
+   "right": 670,
+   "wrong_name": 95,
+   "missed": 16,
+   "extra": 0,
+   "balls": 781,
+   "pictures_all_right": 21,
+   "pictures": 110
+  },
+  "bright": {
+   "right": 770,
+   "wrong_name": 1,
+   "missed": 10,
+   "extra": 0,
+   "balls": 781,
+   "pictures_all_right": 103,
+   "pictures": 110
+  },
+  "warm": {
+   "right": 470,
+   "wrong_name": 202,
+   "missed": 109,
+   "extra": 2,
+   "balls": 781,
+   "pictures_all_right": 0,
+   "pictures": 110
+  },
+  "cool": {
+   "right": 541,
+   "wrong_name": 71,
+   "missed": 169,
+   "extra": 0,
+   "balls": 781,
+   "pictures_all_right": 10,
+   "pictures": 110
+  },
+  "blurred": {
+   "right": 738,
+   "wrong_name": 25,
+   "missed": 18,
+   "extra": 0,
+   "balls": 781,
+   "pictures_all_right": 77,
+   "pictures": 110
+  },
+  "noisy": {
+   "right": 763,
+   "wrong_name": 1,
+   "missed": 17,
+   "extra": 0,
+   "balls": 781,
+   "pictures_all_right": 99,
+   "pictures": 110
+  },
+  "green_lamps": {
+   "right": 600,
+   "wrong_name": 37,
+   "missed": 144,
+   "extra": 1,
+   "balls": 781,
+   "pictures_all_right": 13,
+   "pictures": 110
+  },
+  "one_lamp": {
+   "right": 674,
+   "wrong_name": 82,
+   "missed": 25,
+   "extra": 1,
+   "balls": 781,
+   "pictures_all_right": 37,
+   "pictures": 110
+  },
+  "dark_camera": {
+   "right": 739,
+   "wrong_name": 27,
+   "missed": 15,
+   "extra": 0,
+   "balls": 781,
+   "pictures_all_right": 79,
+   "pictures": 110
+  },
+  "grey": {
+   "right": 744,
+   "wrong_name": 8,
+   "missed": 29,
+   "extra": 0,
+   "balls": 781,
+   "pictures_all_right": 89,
+   "pictures": 110
+  },
+  "compressed": {
+   "right": 731,
+   "wrong_name": 4,
+   "missed": 46,
+   "extra": 0,
+   "balls": 781,
+   "pictures_all_right": 70,
+   "pictures": 110
+  }
+ },
+ "9ball-racks": {
+  "normal": {
+   "right": 777,
+   "wrong_name": 0,
+   "missed": 4,
+   "extra": 0,
+   "balls": 781,
+   "pictures_all_right": 107,
+   "pictures": 110
+  },
+  "dim": {
+   "right": 686,
+   "wrong_name": 88,
+   "missed": 7,
+   "extra": 0,
+   "balls": 781,
+   "pictures_all_right": 28,
+   "pictures": 110
+  },
+  "bright": {
+   "right": 778,
+   "wrong_name": 0,
+   "missed": 3,
+   "extra": 0,
+   "balls": 781,
+   "pictures_all_right": 107,
+   "pictures": 110
+  },
+  "warm": {
+   "right": 477,
+   "wrong_name": 214,
+   "missed": 90,
+   "extra": 1,
+   "balls": 781,
+   "pictures_all_right": 0,
+   "pictures": 110
+  },
+  "cool": {
+   "right": 684,
+   "wrong_name": 26,
+   "missed": 71,
+   "extra": 0,
+   "balls": 781,
+   "pictures_all_right": 47,
+   "pictures": 110
+  },
+  "blurred": {
+   "right": 746,
+   "wrong_name": 27,
+   "missed": 8,
+   "extra": 1,
+   "balls": 781,
+   "pictures_all_right": 79,
+   "pictures": 110
+  },
+  "noisy": {
+   "right": 773,
+   "wrong_name": 2,
+   "missed": 6,
+   "extra": 0,
+   "balls": 781,
+   "pictures_all_right": 104,
+   "pictures": 110
+  },
+  "green_lamps": {
+   "right": 691,
+   "wrong_name": 30,
+   "missed": 60,
+   "extra": 1,
+   "balls": 781,
+   "pictures_all_right": 41,
+   "pictures": 110
+  },
+  "one_lamp": {
+   "right": 605,
+   "wrong_name": 147,
+   "missed": 29,
+   "extra": 0,
+   "balls": 781,
+   "pictures_all_right": 17,
+   "pictures": 110
+  },
+  "dark_camera": {
+   "right": 749,
+   "wrong_name": 26,
+   "missed": 6,
+   "extra": 1,
+   "balls": 781,
+   "pictures_all_right": 80,
+   "pictures": 110
+  },
+  "grey": {
+   "right": 748,
+   "wrong_name": 10,
+   "missed": 23,
+   "extra": 0,
+   "balls": 781,
+   "pictures_all_right": 89,
+   "pictures": 110
+  },
+  "compressed": {
+   "right": 750,
+   "wrong_name": 7,
+   "missed": 24,
+   "extra": 4,
+   "balls": 781,
+   "pictures_all_right": 83,
+   "pictures": 110
+  }
+ }
+}

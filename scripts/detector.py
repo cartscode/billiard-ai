@@ -17,7 +17,9 @@ ROOT = Path(__file__).resolve().parents[1]
 REVIEWED = ROOT / "models/9ball-full60.pt"
 RACKS = ROOT / "models/9ball-racks.pt"
 EARLY = ROOT / "models/9ball-reviewed.pt"
+LIGHT = ROOT / "models/9ball-light.pt"
 STRIPE = ROOT / "models/yellow.pt"
+STRIPE_LIGHT = ROOT / "models/yellow-light.pt"  # trained together with LIGHT
 SIZES = (960, 1280)
 CONF = .45
 
@@ -42,17 +44,18 @@ def select(rows):
 
 
 class Detector:
-    def __init__(self, weights=None, device=None, *, use_stripe=None):
+    def __init__(self, weights=None, device=None, *, use_stripe=None, stripe=None):
         path = ROOT / (weights or os.getenv("BILLIARD_WEIGHTS") or REVIEWED)
         self.device = device if device is not None else (0 if torch.cuda.is_available() else "cpu")
         self.model = YOLO(str(path))
         self.names = self.model.names
         self.stripe = None
         if use_stripe is None:
-            use_stripe = path.resolve() in (REVIEWED.resolve(), EARLY.resolve(), RACKS.resolve())
+            use_stripe = path.resolve() in (REVIEWED.resolve(), EARLY.resolve(), RACKS.resolve(), LIGHT.resolve())
         if use_stripe:
             self.stripe = network()
-            self.stripe.load_state_dict(torch.load(STRIPE, weights_only=True, map_location="cpu"))
+            stripe = stripe or (STRIPE_LIGHT if path.resolve() == LIGHT.resolve() else STRIPE)
+            self.stripe.load_state_dict(torch.load(stripe, weights_only=True, map_location="cpu"))
             self.stripe.to(self.device).eval()
 
     @torch.inference_mode()

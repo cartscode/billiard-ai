@@ -35,7 +35,9 @@ Clip recording: Match setup, Detection settings, **Local shot clips**. It is off
 
 Python 3.12.10, Flask 3.1.3, NumPy 2.5.5, opencv-python 4.13.0.92, Pillow 13.0.0, ultralytics 8.4.253, torch 2.9.1+cu128 (blocked by Windows policy). `openpyxl` is not installed. Tests used pytest 9.2 from a temporary folder.
 
-## Model files (unchanged)
+## Model files (unchanged in Milestone 1)
+
+Later default: `9ball-light.pt` with `yellow-light.pt`, see [step 5](../step5/README.md).
 
 | File | SHA-256 starts | Used for |
 |---|---|---|

@@ -1,0 +1,30 @@
+== before, seed 9, fps 10
+all      shot        97.5%    0.0%    2.5%   1500 {'not seen': 38}
+all      first       87.2%   10.1%    2.7%   1462 
+all      pots        99.0%    0.6%    0.3%   1462 
+all      rail        89.3%   10.6%    0.1%   1269 
+all      scratch    100.0%    0.0%    0.0%   1462 
+== after, seed 9, fps 10
+all      shot        99.9%    0.0%    0.1%   1500 {'not seen': 2}
+all      first       90.7%    8.7%    0.7%   1498 
+all      pots        98.7%    1.2%    0.1%   1498 
+all      rail        90.1%    9.9%    0.0%   1297 
+all      scratch    100.0%    0.0%    0.0%   1498 
+== before, seed 9, fps 5
+all      shot        96.1%    0.0%    3.9%   1500 {'not seen': 58}
+all      first       79.1%   18.5%    2.4%   1442 
+all      pots        97.3%    0.4%    2.3%   1442 
+all      rail        89.0%   11.0%    0.0%   1209 
+all      scratch    100.0%    0.0%    0.0%   1442 
+== after, seed 9, fps 5
+all      shot        99.4%    0.0%    0.6%   1500 {'not seen': 9}
+all      first       88.7%   10.2%    1.1%   1491 
+all      pots        97.3%    2.3%    0.3%   1491 
+all      rail        89.2%   10.8%    0.0%   1255 
+all      scratch    100.0%    0.0%    0.0%   1491 
+== after, seed 11, fps 10
+all      shot        99.8%    0.0%    0.2%   1500 {'not seen': 3}
+all      first       92.1%    7.6%    0.3%   1497 
+all      pots        98.5%    1.3%    0.2%   1497 
+all      rail        90.8%    9.2%    0.0%   1256 
+all      scratch     99.9%    0.1%    0.0%   1497 

@@ -9,6 +9,7 @@ import numpy as np
 
 from desk_config import DEFAULTS
 from scripts.arena_live import Camera, Clip, usable
+from scripts.first_contact import ball_size, first_contact
 from scripts.fit_jerseys import KITS, MODEL, Jerseys, features
 from scripts.pace import Pace
 from scripts.player_tracks import PlayerTracks, overlap, suggest
@@ -143,6 +144,20 @@ def classify(frame, net, head, tracks, t, device, general=None, tuning=DEFAULTS)
     return people, aim
 
 
+def filled(frames):
+    """Put back balls that a few looks missed while they lay still: same place before and after."""
+    out = [(t, dict(now)) for t, now in frames]
+    last = {}
+    for i, (t, now) in enumerate(frames):
+        for name, spot in now.items():
+            k = last.get(name, i)
+            if 1 < i - k <= 5 and np.hypot(*np.subtract(spot, frames[k][1][name])) < 0.004:
+                for _, gap in out[k + 1 : i]:
+                    gap[name] = frames[k][1][name]
+            last[name] = i
+    return out
+
+
 def rail_hits(shot, pockets, frames=()):
     # Only use six well-aligned pockets on an overhead view. Missing bounces
     # are inconclusive at 10 Hz and never prove a foul.
@@ -178,7 +193,7 @@ def rail_hits(shot, pockets, frames=()):
     # Reject gaps, fast jumps and unresolved approaches close to a rail.
     if not hits or shot["is_break"] and len(hits) < 4:
         contact = min(times)
-        span = [(t, xy) for t, xy in frames if t >= contact - 0.12]
+        span = [(t, xy) for t, xy in filled(frames) if t >= contact - 0.12]
         expected = set(shot["before"])
         if len(span) < 4 or "cue_ball" not in expected or not shot["first_moved"]:
             return None
@@ -619,6 +634,12 @@ def run(config, stop, publish, record, scan=False):
                     if event["type"] == "shot_end":
                         counts["shots"] += 1
                         s = tracker.shots[-1]
+                        s["first_moved"] = first_contact(s["before"], trace, ball_size(tracker.pockets))
+                        low = min(config.get("remaining") or (0,))
+                        if low and s["first_moved"] != low and f"{low}_ball" not in s["before"]:
+                            s["first_moved"] = None  # the ball to hit was out of sight, so it may have been hit first
+                        # After a cut or a restart the tracker would call its first shot a break.
+                        s["is_break"] = config.get("breaking", s["is_break"])
                         record(
                             dict(
                                 duration=round(s["end"] - s["start"], 2),

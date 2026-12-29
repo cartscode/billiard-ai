@@ -24,8 +24,8 @@ CHOICES = {
     "people": ("on", ["on", "off"], "Player detection during play"),
     "angles": ("auto", ["auto", "switched", "fixed"], "Camera angle handling"),
     "model": (
-        "9ball-full60.pt",
-        ["9ball-full60.pt", "9ball-reviewed.pt", "9ball-racks.pt"],
+        "9ball-light.pt",
+        ["9ball-light.pt", "9ball-full60.pt", "9ball-reviewed.pt", "9ball-racks.pt"],
         "Ball detector",
     ),
     "replay": ("off", ["off", "on"], "Local shot clips"),
@@ -67,4 +67,6 @@ def settings(raw):
     for k, (_, choices, label) in CHOICES.items():
         if result[k] not in choices:
             raise ValueError(f"Invalid {label}")
+    if result["model"] == "9ball-light.pt" and result["size"] == "640":
+        raise ValueError("This ball detector misses many balls at size 640. Choose 960 or larger, or another detector.")
     return result

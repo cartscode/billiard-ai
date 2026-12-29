@@ -254,7 +254,7 @@ def questions(p, left):
     for n in edge:
         what = "cue ball" if n == 0 else n
         text = (
-            f"The camera lost sight of the {what} near a pocket. Is it down?"
+            f"The camera lost sight of the {what}. Is it down?"
             if n in lost
             else f"The {what} stopped at the edge of a pocket. Is it down?"
         )
@@ -289,7 +289,7 @@ def table(m, state):
     A watched ball maps to the time its watch ends, or None while the rack lasts.
     """
     if state["winner"] is not None:
-        return dict(remaining=(), watched={}, settled=())
+        return dict(remaining=(), watched={}, settled=(), breaking=False)
     ahead, calls = forecast(m)
     watched = {n: None for n in range(1, 10) if n not in state["remaining"]}
     for call in calls:
@@ -308,7 +308,8 @@ def table(m, state):
         if row.get("rack") == state["rack"]
         for n in m["events"][row["event_index"]].get("edge_down", [])
     }
-    return dict(remaining=tuple(ahead["remaining"]), watched=watched, settled=tuple(sorted(settled)))
+    return dict(remaining=tuple(ahead["remaining"]), watched=watched, settled=tuple(sorted(settled)),
+                breaking=ahead["breaking"])
 
 
 def queue_view(m):
@@ -359,14 +360,14 @@ def watched():
 
 def repeat(m, p):
     """Number of the shot already decided at this moment of this recording, if any."""
-    if p.get("time") is None or str(p.get("origin", "")).isdecimal() or p.get("origin") in (None, "", "vdo"):
+    if p.get("time") is None or p.get("live") or str(p.get("origin", "")).isdecimal() or p.get("origin") in (None, "", "vdo"):
         return None  # A live source cannot show the same moment twice.
     return next(
         (
             r["number"]
             for r in score(m)["shots"]
             for e in [m["events"][r["event_index"]]]
-            if e.get("origin") == p["origin"] and abs((e.get("time") or -9) - p["time"]) < 1
+            if e.get("origin") == p["origin"] and not e.get("live") and abs((e.get("time") or -9) - p["time"]) < 1
         ),
         None,
     )
@@ -590,12 +591,11 @@ def camera_event(m, e):
 
 
 def placed(m, e):
-    """With ball in hand, only the cue ball moved: a player put it somewhere. That is not a shot."""
-    return (
-        set(e.get("paths", {})) == {"cue_ball"}
-        and not (e.get("pots") or e.get("scratch") or e.get("edge") or e.get("lost"))
-        and forecast(m)[0]["hand"]
-    )
+    """Not a shot: nothing moved, or only the cue ball while a player may put it somewhere."""
+    if "paths" not in e or e.get("pots") or e.get("scratch") or e.get("edge") or e.get("lost"):
+        return False
+    ahead = forecast(m)[0]
+    return not e["paths"] or set(e["paths"]) == {"cue_ball"} and (ahead["hand"] or ahead["breaking"])
 
 
 def fingerprint(name):
@@ -684,7 +684,7 @@ def capture(config, key):
             access.record(key, e["camera"], time=e["time"])
             return
         if e.get("pending") or e.get("kind"):
-            e.update(origin=origin, model=model)
+            e.update(origin=origin, model=model, live=bool(config.get("live")))
         with lock:
             if e.get("pending"):
                 session["moving"] = True
@@ -818,7 +818,7 @@ def public(m):
             model=e.get("model"),
             origin=e.get("origin"),
         )
-    hidden = ("events", "proposals", "seen_again", "last_rejected")
+    hidden = ("events", "proposals", "seen_again", "last_rejected", "last_change")
     return (
         {k: v for k, v in m.items() if k not in hidden}
         | s
@@ -1042,7 +1042,7 @@ def register(rows, allow_auto=False):
                 raise ValueError("Unknown portrait")
             old[k] = value
         players.append(old | seen)
-    save(STORE / "profiles.json", profiles)
+    save(STORE / "profiles.json", profiles, sure=True)
     return players
 
 
@@ -1107,7 +1107,7 @@ def act(d, op):
             if op == "reopen":
                 if not any(h["key"] == d.get("id") and h["open"] for h in matches()[0]):
                     raise ValueError("Choose a match that is not finished")
-                save(STORE / "current.json", d["id"])
+                save(STORE / "current.json", d["id"], sure=True)
                 session.clear()
                 session.update(running=False, status="Ready", crops={})
                 return jsonify(ok=True)
@@ -1178,7 +1178,7 @@ def act(d, op):
                         simulation=SIMULATION,
                     )
                     persist(m)
-                    save(STORE / "current.json", key)
+                    save(STORE / "current.json", key, sure=True)
                 elif op == "resume":
                     m = load()
                     if not m or score(m)["winner"] is not None:
@@ -1296,6 +1296,7 @@ def act(d, op):
                         by=access.who(),
                     )
                 )
+                m["last_change"] = dict(op="edit", index=index, event=original, revision=revision(m))
             elif op == "confirm":
                 p = oldest(m, d["id"])
                 if p.get("pending"):
@@ -1326,6 +1327,12 @@ def act(d, op):
                 position = m["proposals"].index(p)
                 m["proposals"].remove(p)
                 note(m, "Rejected", p, None)
+                if p.get("kind") == "Push-out" and s["push"]:  # The declared push-out is still to come.
+                    later = m["proposals"][position] if position < len(m["proposals"]) else {}
+                    if later.get("kind") == "Auto":
+                        later["kind"] = "Push-out"
+                    else:
+                        m["push_pending"] = True
                 m["last_rejected"] = dict(call=p, position=position, revision=revision(m))
             elif op == "dismiss":
                 m.get("seen_again", {}).pop(str(int(d["ball"])), None)
@@ -1338,6 +1345,7 @@ def act(d, op):
                 if op == "remove":
                     events.pop(index)
                     note(m, "Removed", original, number)
+                    m["last_change"] = dict(op=op, index=index, event=original, revision=revision(m))
                 else:
                     left = score(dict(m, events=events[:index]))["remaining"]
                     facts = shot_facts(m, d, left)
@@ -1354,12 +1362,26 @@ def act(d, op):
                     events[index] = e
                     note(m, "Edited", original, number)
                     e["decision"] = dict(decided(m, e, "edited")["decision"], revision=revision(m))
+                    m["last_change"] = dict(op=op, index=index, event=original, revision=revision(m))
                 rephase(m)
             elif op == "undo" and m.get("last_rejected", {}).get("revision") == revision(m):
                 # The latest action was a reject, so give that call back and nothing else.
                 back = m.pop("last_rejected")
                 m["proposals"].insert(back["position"], back["call"])
                 note(m, "Undo reject", back["call"], None)
+                if back["call"].get("kind") == "Push-out":
+                    m["push_pending"] = False
+                    for later in m["proposals"][back["position"] + 1 :]:
+                        if later.get("kind") == "Push-out":
+                            later["kind"] = "Auto"
+            elif op == "undo" and m.get("last_change", {}).get("revision") == revision(m):
+                # The latest action changed an earlier shot, so put that shot back and nothing else.
+                back = m.pop("last_change")
+                index = back["index"]
+                number = next((r["number"] for r in s["shots"] if r["event_index"] == index), None)
+                note(m, "Undo " + back["op"], events[index] if back["op"] == "edit" else back["event"], number)
+                events[index : index + (back["op"] == "edit")] = [back["event"]]
+                rephase(m)
             elif op == "undo":
                 if not events:
                     raise ValueError("No events")
@@ -1394,13 +1416,15 @@ def act(d, op):
                 push = False
                 if d.get("resolve") and any(p["capture_id"] == d["resolve"] for p in calls):
                     p = oldest(m, d["resolve"])
+                    if "open" in d and bool(d["open"]) != bool(p.get("pending")):
+                        raise ValueError("The camera just finished this shot. Look at the call again, then save.")
                     push = not p.get("pending") and m.get("push_pending", False)
                     e.update(
                         {
                             k: p[k]
                             for k in (
                                 "time", "aim", "seconds", "duration", "confidence", "clip",
-                                "clip_times", "paths", "recorded_at", "origin", "model", "capture_id",
+                                "clip_times", "paths", "recorded_at", "origin", "model", "live", "capture_id",
                             )
                             if k in p
                         },

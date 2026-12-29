@@ -23,14 +23,26 @@ const callSig=q=>JSON.stringify([q.row,q.entries,q.asks])
 // answers holds one entry per question: null until the operator answers it.
 function newDraft(q){
  const player=q.row?match.players.findIndex(p=>p.id===q.row.id):-1,open=new Set(q.asks.flatMap(a=>a.balls))
- return {id:q.id,sig:callSig(q),pots:new Set(callPots(q).filter(n=>!open.has(n))),player:player<0?match.current:player,touched:false,answers:q.asks.map(()=>null),scratch:false,kind:null,open:false}
+ return {id:q.id,sig:callSig(q),pots:new Set(callPots(q).filter(n=>!open.has(n))),player:player<0?match.current:player,touched:false,picks:{},asked:q.asks.map(a=>a.text),answers:q.asks.map(()=>null),scratch:false,kind:null,open:false}
+}
+// The camera learned more about a call the operator had already touched. Show that too, and keep what the operator said.
+function renewDraft(q){
+ const old=draft
+ draft=Object.assign(newDraft(q),{player:old.player,kind:old.kind,open:old.open,scratch:old.scratch,touched:true,picks:old.picks})
+ q.asks.forEach((a,i)=>{
+  const j=old.answers[old.asked.indexOf(a.text)]
+  if(j==null)return
+  draft.answers[i]=j;(a.options[j]?.pots||[]).forEach(n=>draft.pots.add(n))
+ })
+ const open=new Set(q.asks.flatMap((a,i)=>draft.answers[i]===null?a.balls:[]))
+ Object.entries(old.picks).forEach(([n,on])=>{n=Number(n);if(!open.has(n)&&match.remaining.includes(n))on?draft.pots.add(n):draft.pots.delete(n)})
 }
 const unanswered=()=>draft.answers.includes(null)
 const guessed=q=>draft.scratch||draft.kind||draft.open?'':q.foul_guess
 const callKind=q=>draft.kind??(draft.open?null:draft.scratch?'Scratch':q.foul_guess?null:q.row?rowKind(q.row):'Legal')
 function answer(i,j){
  const ask=deskQueue[0].asks[i],option=ask.options[j]
- ask.balls.forEach(n=>draft.pots.delete(n));option.pots.forEach(n=>draft.pots.add(n))
+ ask.balls.forEach(n=>{draft.pots.delete(n);delete draft.picks[n]});option.pots.forEach(n=>draft.pots.add(n))
  if('scratch' in option)draft.scratch=option.scratch
  draft.answers[i]=j;draft.touched=true;renderCalls(deskState,false)
 }
@@ -66,7 +78,7 @@ function renderCalls(s,archive){
  const q=deskQueue[0]
  if(!q)draft=null
  else if(draft?.id!==q.id){draft=newDraft(q);shownAt=Date.now();box.classList.add('fresh');setTimeout(()=>box.classList.remove('fresh'),TOO_SOON)}
- else if(!draft.touched&&draft.sig!==callSig(q))draft=newDraft(q)
+ else if(draft.sig!==callSig(q))draft.touched?renewDraft(q):draft=newDraft(q)
  const alarms=archive||!s.match?[]:Object.entries(s.seen_again||{}),clashes=archive?[]:s.match?.conflicts||[],notices=archive||!s.match?[]:cameraNotices(s)
  renderSide(archive)
  const waits=q&&!$('entry').hidden&&!(form.mode==='correct'&&form.id===q.id)
@@ -118,7 +130,7 @@ async function decide(what){
  calling=true;renderCalls(deskState,false)
  try{
   if(what==='save'){
-   await act('shot',{resolve:q.id,kind:callKind(q)||'Legal',pots:[...draft.pots],player:draft.player})
+   await act('shot',{resolve:q.id,open:!!q.pending,kind:callKind(q)||'Legal',pots:[...draft.pots],player:draft.player})
   }else if(what==='reject')await act('reject',{id:q.id})
   else if(what==='confirm'&&!q.foul_guess&&!q.pending&&!draft.touched)await act('confirm',{id:q.id})
   else if(guess&&draft.touched&&(what==='foul'||what==='clean'))await act('shot',{resolve:q.id,kind:what==='foul'?guess:'Legal',pots:[...draft.pots],player:draft.player})
@@ -127,7 +139,7 @@ async function decide(what){
 }
 function toggleCallBall(n){
  if(!draft||!match.remaining.includes(n))return
- draft.pots.has(n)?draft.pots.delete(n):draft.pots.add(n)
+ draft.pots.has(n)?draft.pots.delete(n):draft.pots.add(n);draft.picks[n]=draft.pots.has(n)
  deskQueue[0].asks.forEach((a,i)=>{if(a.balls.includes(n)&&draft.answers[i]===null)draft.answers[i]=-1})
  draft.touched=true;renderCalls(deskState,false)
 }

@@ -50,6 +50,7 @@ def score(match):
     hand = push = choice = False
     breaking = match.get("break_start", True)
     clean = breaking
+    broke = None  # the team that broke this rack
     winner = None
     for event_index, e in enumerate(match["events"]):
         if winner is not None:
@@ -100,7 +101,9 @@ def score(match):
             )
             continue
         team = p % 2
-        if team != turn:
+        if breaking:
+            broke = team
+        if team != turn or team != broke:
             clean = False
         st = stats[p]
         pots = sorted(set(e.get("pots", [])) & left)

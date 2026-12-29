@@ -1,7 +1,12 @@
-"""Phase 1 nine-ball stats from per-frame YOLO detections. Standard library only."""
+"""Phase 1 nine-ball stats from per-frame YOLO detections. No packages needed."""
 import json, math, os, time
 from collections import Counter, deque
 from statistics import median
+
+if __package__:
+    from .first_contact import gap
+else:
+    from first_contact import gap
 
 OBJECT_BALLS = [f"{i}_ball" for i in range(1, 10)]
 CUE, PLAYERS = "cue_ball", ("P1", "P2")
@@ -13,6 +18,7 @@ CFG = dict(
     move_speed=0.08,    # cue speed that starts a shot
     still_speed=0.015,  # below this a ball is at rest
     start_frames=2,     # consecutive fast frames needed
+    push=0.005, push_s=0.5,  # a cue ball that moved this far in this time was struck, even if it stopped
     window_s=0.3,       # speed is measured over this window (hides box jitter)
     settle_s=1.0,       # everything at rest this long ends the shot
     gone_s=0.7, gone_frames=5,   # both needed before a ball counts as gone
@@ -21,6 +27,7 @@ CFG = dict(
     edge_depth=1.0,                   # resting between the two: down or on the lip, cannot tell
     sure_depth=0.35,                  # one look this deep is enough
     exit_samples=3,                   # looks outside the mouth that cancel an entry
+    near=0.03,                        # two ball widths: another ball may have touched this one
     rack_min_balls=7, rack_spread=0.12,
 )
 
@@ -65,6 +72,7 @@ class ShotTracker:
         self.times = {p: [] for p in PLAYERS}
         self.shot, self.fast, self.still_since, self.settled_at = None, 0, None, None
         self.rest = {}   # positions before the cue started moving
+        self.rests = deque()   # the last push_s seconds of them
 
     # ---------- public ----------
     def start_rack(self, t=0.0):
@@ -89,9 +97,18 @@ class ShotTracker:
         cue = self.tracks.get(CUE)
         if self.shot is None:
             moving = cue and not cue.missed and cue.speed() > self.cfg["move_speed"]
-            self.fast = self.fast + 1 if moving else 0
+            earlier = self._struck(cue) if cue and not cue.missed and not moving else None
+            self.fast = self.fast + 1 if moving or earlier else 0
             if not self.fast:
-                self.rest = self._telemetry()
+                # A ball the last look missed is still where it was.
+                kept = {n: p for n, p in self.rest.items()
+                        if n in self.tracks and self.tracks[n].missed and not self._gone(self.tracks[n], t)}
+                self.rest = kept | self._telemetry()
+                self.rests.append((t, self.rest))
+                while t - self.rests[0][0] > self.cfg["push_s"]:
+                    self.rests.popleft()
+            elif earlier:
+                self.rest = earlier
             if self.fast >= self.cfg["start_frames"]:
                 events += self._start_shot(t)
                 events += self._capture_entries(t)
@@ -102,9 +119,9 @@ class ShotTracker:
                           for tr in self.tracks.values() if not tr.missed)
             # wait until every missing ball has passed the debounce
             pending = any(tr.missed and not self._gone(tr, t) for tr in self.tracks.values())
-            if resting and not pending:
+            if resting:
                 self.still_since = self.still_since or t
-                if t - self.still_since >= self.cfg["settle_s"]:
+                if t - self.still_since >= self.cfg["settle_s"] and not pending:
                     events += self._end_shot(self.still_since, t)
             else:
                 self.still_since = None
@@ -118,6 +135,7 @@ class ShotTracker:
         for name in names:
             self.tracks.pop(name, None)
             self.rest.pop(name, None)
+            self.rests.clear()
 
     def state(self):
         rack = {k: v for k, v in self.rack.items() if k != "clean_run"}
@@ -321,6 +339,18 @@ class ShotTracker:
         untouched = was and math.dist(was, (tr.pos[0], tr.pos[1] / a)) <= 0.012
         return bool(untouched) or tr.speed() < self.cfg["still_speed"]
 
+    def _passed(self, tr, shot):
+        """Another ball came close to where this one was last seen."""
+        a = self.cfg["aspect"]
+        for name, path in shot["paths"].items():
+            line = [shot["before"][name]] if name in shot["before"] else []
+            line += [p[1:] for p in path]
+            line = [(x, y * a) for x, y in line]
+            if any(gap(p, q, tr.pos) < self.cfg["near"] for p, q in zip(line, line[1:])) and \
+                    self.tracks.get(name) is not tr:
+                return True
+        return False
+
     def _gone(self, tr, t):
         return tr.missed >= self.cfg["gone_frames"] and t - tr.seen >= self.cfg["gone_s"]
 
@@ -346,6 +376,17 @@ class ShotTracker:
         self.fast, self.still_since = 0, None
         self.depths.clear()
         return events + [self._event("shot_start", t, player=self.player, shot=self.shot["id"])]
+
+    def _struck(self, cue):
+        """Positions before a hit that stopped the cue ball at once: it moved a little and another ball runs."""
+        if not any(tr.speed() > self.cfg["move_speed"] and not tr.missed
+                   for n, tr in self.tracks.items() if n in OBJECT_BALLS):
+            return None
+        a = self.cfg["aspect"]
+        for _, rest in self.rests:
+            if CUE in rest and math.dist((rest[CUE][0], rest[CUE][1] * a), cue.pos) > self.cfg["push"]:
+                return rest
+        return None
 
     def _telemetry(self):
         a = self.cfg["aspect"]
@@ -373,12 +414,15 @@ class ShotTracker:
         potted, scratch = [], False
 
         shot["edge"] = self._on_edge(shot)
-        shot["lost"] = []   # went out of sight at rest near a pocket: down, or hidden
+        shot["lost"] = []   # went out of sight without a clear way into a pocket: down, or hidden
         entries = dict(shot["entries"])
         for name, tr in list(self.tracks.items()):
             if tr.missed:
                 pocket = self._near_pocket(tr)
-                if pocket and name not in entries and self._at_rest(name, tr, shot):
+                if name not in entries and (bool(pocket) == self._at_rest(name, tr, shot)
+                                            or not pocket and self._passed(tr, shot)):
+                    # At rest near a pocket: down, or hidden. On the run elsewhere, or gone as another
+                    # ball came by: too fast to follow.
                     shot["lost"].append(name)
                     pocket = None
                 entries.setdefault(name, (pocket, tr.seen))

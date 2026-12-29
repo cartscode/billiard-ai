@@ -3,6 +3,7 @@
 import argparse
 import os
 import socket
+import sys
 import threading
 from pathlib import Path
 
@@ -74,6 +75,26 @@ def free(address, port):
             raise SystemExit(f"Cannot use {address}:{port}. Another program uses it, or it is not this computer's address.") from None
 
 
+def cloud_only(folders):
+    """How many files Windows would have to fetch from OneDrive before the desk can read them."""
+    count, todo = 0, list(folders)
+    while todo:
+        for item in os.scandir(todo.pop()):
+            if item.is_dir(follow_symlinks=False):
+                todo.append(item.path)
+            else:
+                marks = getattr(item.stat(follow_symlinks=False), "st_file_attributes", 0)
+                count += bool(marks & 0x401000)  # recall on data access, or offline
+    return count
+
+
+def cloud_warning(count):
+    return count and (
+        f"Warning: {count:,} files this desk needs are only in OneDrive. It starts slowly, and without internet it "
+        "may not start at all. In Explorer, right-click the project folder and choose Always keep on this device."
+    ) or None
+
+
 def main():
     args = arguments()
     if args.port in (5000, 5015):
@@ -100,6 +121,11 @@ def main():
     print(f"Copies: {matchdesk.backups()}")
     if "onedrive" in str(store).lower() and not args.simulation:
         print("Warning: this folder syncs to OneDrive. Use --data with a folder that does not sync.")
+    try:
+        if warning := cloud_warning(cloud_only({str(ROOT), str(Path(sys.prefix))})):
+            print(warning)
+    except OSError:
+        pass
     here = venue_server.server(App.app, "127.0.0.1", args.port)
     there = None
     if venue:

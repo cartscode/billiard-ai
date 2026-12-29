@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 from flask import Flask, abort, jsonify, request, send_file, send_from_directory
 from werkzeug.exceptions import HTTPException
 
-from playertrain.store import AIMING, EVENTS, LABELS, PLAYERS
+from playertrain.store import AIMING, EVENTS, LABELS, PLAYERS, TAGS
 
 PAGE = Path(__file__).resolve().parent / "page"
 LOCAL = ("127.0.0.1", "localhost")
@@ -61,18 +61,18 @@ def create(store):
     def pictures():
         rows = [{k: p[k] for k in ("id", "match", "split", "time")} | dict(verified=bool((store.label(p["id"]) or {}).get("verified")))
                 for p in store.pictures()]
-        return jsonify(pictures=rows, labels=LABELS, players=PLAYERS, aiming=AIMING, events=EVENTS)
+        return jsonify(pictures=rows, labels=LABELS, players=PLAYERS, aiming=AIMING, events=EVENTS, tags=TAGS)
 
     @app.get("/api/pictures/<key>")
     def label(key):
         known(key)
-        return jsonify(store.label(key) or dict(boxes=[], verified=False, verified_by=None))
+        return jsonify(store.label(key) or dict(boxes=[], tags=[], verified=False, verified_by=None))
 
     @app.put("/api/pictures/<key>")
     def save(key):
         known(key)
         d = body()
-        return jsonify(store.save(key, d.get("boxes"), d.get("verified_by")))
+        return jsonify(store.save(key, d.get("boxes"), d.get("verified_by"), tags=d.get("tags", [])))
 
     @app.get("/picture/<key>.jpg")
     def image(key):

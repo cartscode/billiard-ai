@@ -13,8 +13,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SPLITS = ("train", "val", "test")
-LABELS, PLAYERS, AIMING = ("person", "partial", "nonplayer"), ("A", "B", "C", "D", "none"), ("yes", "no", "unclear")
-EVENTS = ("cue-ball onset", "break", "rack formed", "rack end", "next rack", "hard negative")
+VIEWS = ("overhead", "opposite", "side-left", "side-right", "switched")  # opposite: overhead from the other end
+LABELS, PLAYERS, AIMING = ("person", "partial", "nonplayer", "screen"), ("A", "B", "C", "D", "none"), ("yes", "no", "unclear")
+NOBODY = ("nonplayer", "screen")  # screen: a figure on an LED wall, monitor or poster, or in a mirror. Not a person at all.
+EVENTS = ("cue-ball onset", "break", "rack formed", "rack end", "next rack", "hard negative", "lag", "no event")
+TAGS = ("partial shirt", "white glove", "black shirt player", "screen figure", "player crosses screen", "lag", "active stroke", "wrong prediction",
+        "nothing happens")
+ENOUGH_MATCHES, ENOUGH_TRAIN = 3, 100  # before training makes sense: a sensible start, not measured
 RESERVED = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)$")  # Windows cannot make these folders
 
 
@@ -106,12 +111,18 @@ def clean_boxes(rows, width, height):
             raise ValueError("A box is outside the picture or has no size")
         if r.get("label") not in LABELS or r.get("player") not in PLAYERS or r.get("aiming") not in AIMING or type(r.get("shooter")) is not bool:
             raise ValueError("Every box needs a label, a player, aiming and shooter")
-        if r["label"] == "nonplayer" and (r["player"] != "none" or r["aiming"] != "no" or r["shooter"]):
-            raise ValueError("A nonplayer has no player letter and does not aim or shoot")
+        if r["label"] in NOBODY and (r["player"] != "none" or r["aiming"] != "no" or r["shooter"]):
+            raise ValueError("A nonplayer or a figure on a screen has no player letter and does not aim or shoot")
         out.append({k: r[k] for k in ("box", "label", "player", "aiming", "shooter")})
     if sum(r["shooter"] for r in out) > 1:
         raise ValueError("A picture can have only one shooter")
     return out
+
+
+def clean_tags(tags):
+    if not isinstance(tags, (list, tuple)) or any(t not in TAGS for t in tags):
+        raise ValueError(f"Choose the tags from: {', '.join(TAGS)}")
+    return [t for t in TAGS if t in tags]
 
 
 class Store:
@@ -119,17 +130,19 @@ class Store:
         self.work = private(work)
 
     def manifest(self):
-        return read(self.work / "manifest.json", [])
+        return [dict(view=VIEWS[0]) | v for v in read(self.work / "manifest.json", [])]  # older ones do not say the view
 
     # ------------------------------------------------------------ recordings and pictures
 
-    def add(self, video, match, split, approved_by):
+    def add(self, video, match, split, approved_by, view=VIEWS[0]):
         import cv2
 
         match, approved_by = named(match, "match"), person(approved_by, "approved the use of this recording")
         video, videos = Path(video).expanduser().resolve(), self.manifest()
         if not video.is_file():
             raise ValueError(f"{video} was not found")
+        if view not in VIEWS:
+            raise ValueError(f"Choose the view from: {', '.join(VIEWS)}")
         for v in videos:
             if v["match"] == match and v["split"] != split:
                 raise ValueError(f"{match} is already in {v['split']}. One match stays in one split.")
@@ -143,7 +156,7 @@ class Store:
         if old := next((v for v in videos if v["sha256"] == key), None):
             raise ValueError(f"This recording is already imported for {old['match']}")
         row = dict(path=str(video), sha256=key, fps=round(fps, 3), width=int(width), height=int(height), duration=round(frames / fps, 2),
-                   match=match, split=split, approved_by=approved_by, approved_at=now())
+                   match=match, split=split, view=view, approved_by=approved_by, approved_at=now())
         one_split([*videos, row])
         write(self.work / "manifest.json", [*videos, row])
         return row
@@ -154,6 +167,29 @@ class Store:
             return found
         raise ValueError(f"No recording of {match} is imported")
 
+    def unchanged(self, v):
+        return Path(v["path"]).is_file() and sha(v["path"]) == v["sha256"]
+
+    def take(self, v, want, cap=None):
+        """The picture at this second of a recording, written once. None if it cannot be read."""
+        import cv2
+
+        own = cap or cv2.VideoCapture(v["path"])
+        own.set(cv2.CAP_PROP_POS_MSEC, want * 1000)
+        ok, image = own.read()
+        at = own.get(cv2.CAP_PROP_POS_MSEC)  # the time of the picture that really came
+        if not cap:
+            own.release()
+        if not ok:
+            return None
+        if abs(at - want * 1000) > 2000 / v["fps"]:
+            at = want * 1000  # some readers do not tell the time
+        path = self.work / "frames" / v["match"] / f"{v['match']}_{v['sha256'][:8]}_{round(at):09d}ms.jpg"
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 95])[1].tobytes())
+        return path
+
     def extract(self, match, every, start=0, end=None):
         import cv2
 
@@ -161,28 +197,14 @@ class Store:
             raise ValueError("Check --every, --from and --to")
         done = dict(new=0, kept=0, unreadable=0)
         for v in self.videos(match):
-            if not Path(v["path"]).is_file() or sha(v["path"]) != v["sha256"]:
+            if not self.unchanged(v):
                 raise ValueError(f"{v['path']} is missing or changed since the import")
-            folder = self.work / "frames" / v["match"]
-            folder.mkdir(parents=True, exist_ok=True)
-            cap = cv2.VideoCapture(v["path"])
+            cap, there = cv2.VideoCapture(v["path"]), {p["path"].name for p in self.pictures(match)}
             last = min(v["duration"] if end is None else end, v["duration"] - 1 / v["fps"])
             for i in range(math.floor((last - start) / every + 1e-6) + 1):
-                want = start + i * every
-                cap.set(cv2.CAP_PROP_POS_MSEC, want * 1000)
-                ok, image = cap.read()
-                at = cap.get(cv2.CAP_PROP_POS_MSEC)  # the time of the picture that really came
-                if not ok:
-                    done["unreadable"] += 1
-                    continue
-                if abs(at - want * 1000) > 2000 / v["fps"]:
-                    at = want * 1000  # some readers do not tell the time
-                path = folder / f"{v['match']}_{v['sha256'][:8]}_{round(at):09d}ms.jpg"
-                if path.exists():
-                    done["kept"] += 1
-                    continue
-                path.write_bytes(cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 95])[1].tobytes())
-                done["new"] += 1
+                path = self.take(v, start + i * every, cap)
+                done["unreadable" if not path else "kept" if path.name in there else "new"] += 1
+                there.add(path and path.name)
             cap.release()
         return done
 
@@ -190,23 +212,24 @@ class Store:
         rows = []
         for v in self.manifest() if match is None else self.videos(match):
             for path in sorted((self.work / "frames" / v["match"]).glob(f"{v['match']}_{v['sha256'][:8]}_*ms.jpg")):
-                rows.append(dict(id=path.stem, match=v["match"], split=v["split"], video=v["sha256"], time=int(path.stem[-11:-2]) / 1000, path=path))
+                rows.append(dict(id=path.stem, match=v["match"], split=v["split"], view=v["view"], video=v["sha256"], time=int(path.stem[-11:-2]) / 1000, path=path))
         return rows
 
     # ------------------------------------------------------------ labels
 
     def label(self, key):
-        return read(self.work / "labels" / f"{key}.json")
+        row = read(self.work / "labels" / f"{key}.json")
+        return row and dict(tags=[]) | row
 
-    def save(self, key, boxes, by, proposed_by=None):
+    def save(self, key, boxes, by, proposed_by=None, tags=()):
         """by: the person who checked every box. Without a name it stays an unverified draft."""
         p = next((p for p in self.pictures() if p["id"] == key), None)
         if not p:
             raise ValueError("Unknown picture")
         height, width = picture(p["path"]).shape[:2]
         by = " ".join(str(by or "").split())[:60]
-        row = dict(picture_sha256=sha(p["path"]), width=width, height=height, boxes=clean_boxes(boxes, width, height), verified=bool(by),
-                   verified_by=by or None, saved_at=now(), proposed_by=proposed_by)
+        row = dict(picture_sha256=sha(p["path"]), width=width, height=height, boxes=clean_boxes(boxes, width, height),
+                   tags=clean_tags(tags), verified=bool(by), verified_by=by or None, saved_at=now(), proposed_by=proposed_by)
         write(self.work / "labels" / f"{key}.json", row)
         return row
 
@@ -243,12 +266,18 @@ class Store:
 
     def freeze(self, name, leave_out=False):
         """Copy the verified pictures and labels into a version that is never changed again."""
+        from playertrain import corrections  # not at the top: it needs this file
+
         name = named(name, "version")
         final, part = self.work / "versions" / name, self.work / "versions" / f"{name}.part"
         if final.exists():
             raise ValueError(f"{name} already exists. A version never changes: choose a new name.")
         one_split(self.manifest())
-        rows, waiting = [], 0
+        corrections.refresh(self)  # one that was taken back since the last look needs a new review
+        rows, waiting, linked = [], 0, {}
+        for c in corrections.links(self):
+            if not c.get("withdrawn"):
+                linked.setdefault(c["picture"], []).append(c["uid"])
         for p in self.pictures():
             label = self.label(p["id"])
             if not label or not label["verified"]:
@@ -256,7 +285,7 @@ class Store:
             elif sha(p["path"]) != label["picture_sha256"]:
                 raise ValueError(f"{p['id']} changed after it was verified. Check it again.")
             else:
-                rows.append(p | label)
+                rows.append(p | label | dict(corrections=linked.get(p["id"], [])))
         if waiting and not leave_out:
             raise ValueError(f"{waiting} pictures are not verified. Finish the review, or add --leave-out-unverified.")
         for r in rows:  # an unclear pose has no right answer to teach, but the people can still be counted in the test
@@ -272,9 +301,9 @@ class Store:
         counts = {s: {} for s in SPLITS}
         for r in rows:
             n = counts[r["split"]].setdefault(r["match"], Counter())
-            n.update(["pictures", *["used for YOLO"] * r["taught"]])
+            n.update(["pictures", *["used for YOLO"] * r["taught"], *(f"tag {t}" for t in r["tags"])])
             for b in r["boxes"]:
-                n.update([b["label"], *([f"aiming {b['aiming']}"] if b["label"] != "nonplayer" else []),
+                n.update([b["label"], *([f"aiming {b['aiming']}"] if b["label"] not in NOBODY else []),
                           *([f"player {b['player']}"] if b["player"] != "none" else []), *["shooter"] * b["shooter"]])
             if not r["taught"] and r["split"] != "test":
                 continue
@@ -283,19 +312,21 @@ class Store:
                 path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(r["path"], image)
             if r["taught"]:
-                text.write_text("".join(yolo(b, r["width"], r["height"]) for b in r["boxes"]), encoding="utf8")
+                text.write_text("".join(yolo(b, r["width"], r["height"]) for b in r["boxes"] if b["label"] != "screen"), encoding="utf8")
         write(part / "labels.json", [{k: v for k, v in r.items() if k != "path"} for r in rows])
         write(part / "events.json", self.events())
         write(part / "recordings.json", self.manifest())
         (part / "data.yaml").write_text("# The test pictures are left out on purpose: training must not see them.\n"
                                         "train: images/train\nval: images/val\nnames: [idle, aiming, staff]\n", encoding="utf8")
         files = {f.relative_to(part).as_posix(): sha(f) for f in sorted(part.rglob("*")) if f.is_file()}
-        info = dict(name=name, made_at=now(), data_hash=digest(files), left_out_unverified=waiting, counts=counts, files=files)
+        info = dict(name=name, made_at=now(), data_hash=digest(files), left_out_unverified=waiting, counts=counts,
+                    corrections=sorted({u for r in rows for u in r["corrections"]}), files=files)
         write(part / "version.json", info)
         for f in part.rglob("*"):
             if f.is_file():
                 os.chmod(f, 0o444)
         part.replace(final)
+        corrections.tell(self, info["corrections"], "in dataset", f"version {name}")
         return info
 
     def version(self, name):
@@ -312,13 +343,32 @@ class Store:
         return info | dict(folder=folder)
 
     def status(self):
-        rows = {}
+        rows, empty = {}, lambda: dict(recordings=0, pictures=0, verified=0)
         for v in self.manifest():
-            rows.setdefault(v["match"], dict(split=v["split"], recordings=0, pictures=0, verified=0))["recordings"] += 1
+            row = rows.setdefault(v["match"], dict(split=v["split"], **empty(), views={}))
+            for n in (row, row["views"].setdefault(v["view"], empty())):
+                n["recordings"] += 1
         for p in self.pictures():
-            rows[p["match"]]["pictures"] += 1
-            rows[p["match"]]["verified"] += bool((self.label(p["id"]) or {}).get("verified"))
+            row, checked = rows[p["match"]], bool((self.label(p["id"]) or {}).get("verified"))
+            for n in (row, row["views"][p["view"]]):
+                n["pictures"] += 1
+                n["verified"] += checked
         return rows
+
+    def inventory(self):
+        """The same counts, the verified pictures per view and split, and what is missing before training makes sense."""
+        rows, views = self.status(), {}
+        for r in rows.values():
+            for view, n in r["views"].items():
+                views.setdefault(view, dict.fromkeys(SPLITS, 0))[r["split"]] += n["verified"]
+        usable, pictures = [r["split"] for r in rows.values() if r["verified"]], sum(n["train"] for n in views.values())
+        missing = [f"no match with verified pictures in {s}" for s in SPLITS if s not in usable]
+        if len(usable) < ENOUGH_MATCHES:
+            missing.append(f"{len(usable)} of {ENOUGH_MATCHES} matches with verified pictures")
+        if pictures < ENOUGH_TRAIN:
+            missing.append(f"{pictures} of {ENOUGH_TRAIN} verified pictures to train")
+        missing += [f"{view} has pictures to train but none to test" for view, n in views.items() if n["train"] and not n["test"]]
+        return dict(matches=rows, views=views, missing=missing)
 
 
 def digest(files):

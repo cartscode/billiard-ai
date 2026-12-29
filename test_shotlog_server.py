@@ -151,7 +151,10 @@ def test_logging_needs_a_match_and_only_one_capture_runs(app, web):
     assert "match" in post(web, "/capture", dict(phase="playing", sources=["practice"]), ok=False)["error"]
     post(web, "/matches", dict(players=RED_BLUE))
     post(web, "/capture", dict(phase="setup", sources=["practice"]))
-    assert "running" in post(web, "/capture", dict(phase="setup", sources=["practice"]), ok=False)["error"]
+    run = app.live.thread
+    assert post(web, "/capture", dict(phase="setup", sources=["practice"]))["changed"] is False  # asked twice: it just goes on
+    assert "running" in post(web, "/capture", dict(phase="setup", sources=["0"], live=True), ok=False)["error"]
+    assert app.live.thread is run
     assert "Stop" in post(web, "/matches", dict(players=RED_BLUE), ok=False)["error"]
     post(web, "/capture/stop")
     assert not get(web, "/state")["running"]

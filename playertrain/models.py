@@ -8,14 +8,14 @@ import statistics
 import time
 from pathlib import Path
 
-from playertrain import machine
-from playertrain.store import ROOT, named, now, person, picture, read, sha, write
+from playertrain import corrections, machine
+from playertrain.store import ROOT, VIEWS, named, now, person, picture, read, sha, write
 
 STANCE, GENERAL = ROOT / "models" / "arena-stance.pt", ROOT / "yolo26n.pt"
 POINTER = ROOT / ".local" / "shotlog" / "player_model.json"  # read by the shot logger
 SEED, MOST_EPOCHS, PATIENCE = 42, 60, 8
 SURE = 0.5  # the shot logger's usual "Aiming confidence"
-COUNTS = ("person found", "partial found", "aiming right", "aiming found", "staff called player", "no aiming answer")
+COUNTS = ("person found", "partial found", "aiming right", "aiming found", "staff called player", "screen called player", "no aiming answer")
 
 
 def predictor(weights, classes=None, sure=0.25):
@@ -73,6 +73,8 @@ def run_training(plan, folder):
 
 def train(store, version, approve=False, name=None, batch=None, epochs=None, workers=2):
     data = store.version(version)
+    if approve:
+        corrections.refresh(store)
     facts = machine.look(store.work)
     plan = dict(machine.suggest(facts["vram"]), workers=workers, folder=data["folder"])
     plan.update({k: v for k, v in dict(batch=batch, epochs=epochs).items() if v})
@@ -85,18 +87,24 @@ def train(store, version, approve=False, name=None, batch=None, epochs=None, wor
         print(f"{split:<6} " + "; ".join(f"{m}: {n['used for YOLO']} pictures" for m, n in data["counts"][split].items() if n["used for YOLO"]))
     print(f"Start from {STANCE.name}, batch {plan['batch']}, size {plan['size']}, at most {plan['epochs']} epochs "
           f"(stops after {PATIENCE} without progress), device {plan['device']}, seed {SEED}\nResult in {folder}")
+    if gone := corrections.taken_back(store, data["name"]):
+        print(f"Warning: {len(gone)} correction(s) in {data['name']} were taken back in the shot logger. Freeze a new version: promote will refuse this one.")
     if not approve:
         print("Nothing was trained. Add --approve to start.")
         return None
     if not facts["torch"]:
         raise ValueError("PyTorch is not installed. Run setup_training.bat first.")
+    # A correction in a test match, or with an unclear pose, is in the version but teaches nothing.
+    learned = sorted({u for r in read(data["folder"] / "labels.json") if r["split"] != "test" and r["taught"] for u in r.get("corrections", [])})
     row = dict({k: v for k, v in plan.items() if k != "folder"}, status="started", started=now(), version=data["name"], data_hash=data["data_hash"],
                matches=sorted({m for s in ("train", "val") for m in data["counts"][s]}), seed=SEED, patience=PATIENCE, base=sha(STANCE),
-               versions=dict(python=platform.python_version(), torch=facts["torch"], ultralytics=facts.get("ultralytics")), gpu=facts.get("gpu"))
+               versions=dict(python=platform.python_version(), torch=facts["torch"], ultralytics=facts.get("ultralytics")), gpu=facts.get("gpu"),
+               corrections=learned)
     write(folder / "candidate.json", row)
     run_training(plan, folder)
     row.update(status="done", finished=now(), weights="weights/best.pt", sha256=sha(folder / "weights" / "best.pt"))
     write(folder / "candidate.json", row)
+    corrections.tell(store, learned, "trained", f"candidate {name}")
     print(f"Candidate {name} is ready. Next: evaluate --model {name} --data {data['name']}")
     return row
 
@@ -127,9 +135,9 @@ def compare(truth, seen):
     for i, t in enumerate(truth):
         k = match.get(i)
         player = k is not None and seen[k][2] != 2
-        if t["label"] == "nonplayer":
-            n["staff called player"][0] += player
-            n["staff called player"][1] += 1
+        if t["label"] in ("nonplayer", "screen"):
+            key = "staff called player" if t["label"] == "nonplayer" else "screen called player"
+            n[key] = [n[key][0] + player, n[key][1] + 1]
             continue
         for key in ("person found", *["partial found"] * (t["label"] == "partial")):
             n[key][0] += player
@@ -147,7 +155,7 @@ def compare(truth, seen):
 
 
 def measure(guess, rows, folder):
-    matches, times = {}, []
+    matches, views, times = {}, {}, []
     for i, r in enumerate(rows):
         image = picture(folder / "images" / "test" / f"{r['id']}.jpg")
         if i == 0:
@@ -155,10 +163,12 @@ def measure(guess, rows, folder):
         start = time.perf_counter()
         seen = guess(image)
         times.append(1000 * (time.perf_counter() - start))
-        total = matches.setdefault(r["match"], {k: [0, 0] for k in COUNTS})
-        for key, (a, b) in compare(r["boxes"], seen).items():
-            total[key] = [total[key][0] + a, total[key][1] + b]
-    return dict(all={k: [sum(m[k][i] for m in matches.values()) for i in (0, 1)] for k in COUNTS}, matches=matches,
+        counts = compare(r["boxes"], seen)
+        for group, name in ((matches, r["match"]), (views, r.get("view", VIEWS[0]))):
+            total = group.setdefault(name, {k: [0, 0] for k in COUNTS})
+            for key, (a, b) in counts.items():
+                total[key] = [total[key][0] + a, total[key][1] + b]
+    return dict(all={k: [sum(m[k][i] for m in matches.values()) for i in (0, 1)] for k in COUNTS}, matches=matches, views=views,
                 ms_median=round(statistics.median(times), 2), ms_slowest=round(max(times), 2), fps=round(1000 / max(statistics.mean(times), 1e-6), 1))
 
 
@@ -178,11 +188,13 @@ def evaluate(store, name, version):
              f"{len(rows)} test pictures from {len(e['candidate']['matches'])} match(es) that were not used for training. "
              "**This is not the accuracy of naming the shooter.** It counts people and poses in single pictures. "
              "Compare a shot log with a truth sheet (`score`) for that.", ""]
-    for title, pick in [("All matches", lambda m: m["all"])] + [(k, lambda m, k=k: m["matches"][k]) for k in e["candidate"]["matches"]]:
+    for title, pick in [("All matches", lambda m: m["all"])] + [(k, lambda m, k=k: m["matches"][k]) for k in e["candidate"]["matches"]] \
+            + [(f"View: {k}", lambda m, k=k: m["views"][k]) for k in e["candidate"]["views"]]:
         lines += [f"## {title}", "", "| Count | Original | Candidate |", "|---|---|---|"]
         lines += [f"| {k} | {part(pick(e['baseline'])[k])} | {part(pick(e['candidate'])[k])} |" for k in COUNTS] + [""]
     lines += ["person found: players in view that were found and not called staff. aiming right: aiming answers that were right. "
-              "aiming found: aiming players that were found. no aiming answer: pictures with an aiming player and no answer.", "",
+              "aiming found: aiming players that were found. "
+              "screen called player: figures on a screen or poster that were taken for a player. no aiming answer: pictures with an aiming player and no answer.", "",
               *(f"{t}: {m['ms_median']} ms per picture (slowest {m['ms_slowest']} ms), {m['fps']} pictures per second"
                 for t, m in (("Original", e["baseline"]), ("Candidate", e["candidate"])))]
     base = store.work / "evaluations" / f"{new['name']}--{data['name']}"
@@ -199,8 +211,12 @@ def worse(e, key):
     return not b or bool(d) and a * d < c * b
 
 
-def promote(store, name, approved_by, fewer=False):
+def promote(store, name, approved_by, fewer=False, withdrawn=False):
     approved_by, new = person(approved_by, "approves this model"), candidate(store, name)
+    corrections.refresh(store)
+    if (gone := corrections.taken_back(store, new["version"], new.get("corrections", []))) and not withdrawn:
+        raise ValueError(f"{len(gone)} correction(s) in {new['version']} were taken back in the shot logger after {name} was trained on it. Check the pictures "
+                         "again, freeze a new version and train again. Add --accept-withdrawn only if you know that they do no harm.")
     tests = [e for e in (read(p) for p in sorted((store.work / "evaluations").glob("*.json")))
              if e["sha256"] == new["sha256"] and e["baseline_sha256"] == sha(STANCE)]
     if not tests:
@@ -219,6 +235,7 @@ def promote(store, name, approved_by, fewer=False):
     history = [*old.pop("history", []), old] if old else []
     row = dict(weights=str(new["path"]), sha256=new["sha256"], approved_by=approved_by, at=now(), history=history)
     write(POINTER, row)
+    corrections.tell(store, new.get("corrections", []), "in use", f"candidate {new['name']}")
     return row
 
 

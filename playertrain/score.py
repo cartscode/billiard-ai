@@ -61,6 +61,13 @@ def read_log(path, corrected=False, offset=0.0):
         value = said["player"] if "player" in said else said.get("name")
         return names[value] if type(value) is int else value or None
 
+    def guessed(s):
+        """What was predicted before the operator said anything: "unknown" if an older export does not tell."""
+        g = s.get("predicted_first", "unknown")
+        if isinstance(g, dict):
+            return dict(player=who(g), source=g.get("source") or "not given") if g.get("player") is not None else None
+        return g
+
     shots, note = [], Counter()
     for s in data["shots"]:
         said = s if corrected else s | (s.get("original") or {})
@@ -73,7 +80,7 @@ def read_log(path, corrected=False, offset=0.0):
         else:
             note["corrected"] += who(said) != who(s)
             reason = (said.get("who") or s.get("who") or {}).get("code") or said.get("why") or "not given"
-            shots.append(dict(time=s["time"] + offset, player=who(said), team=said.get("team"), rack=s.get("rack"), reason=reason))
+            shots.append(dict(time=s["time"] + offset, player=who(said), team=said.get("team"), rack=s.get("rack"), reason=reason, predicted=guessed(s)))
     changes, listed = data.get("changes") or [], {s.get("id") for s in data["shots"]}
     gone = {c["shot"] for c in changes if (c.get("after") or {}).get("deleted")} - {c["shot"] for c in changes if c["kind"] == "add"} - listed
     note["deleted"] += len(gone)  # the export does not say when these were
@@ -149,13 +156,29 @@ def score(log_path, truth_path, tolerance=2.0, offset=0.0, corrected=False):
             place[k] = near["time"]
         else:
             extra.append(round(log[k]["time"], 2))
+    after = read_log(log_path, True, offset)[1]
+    helped = pair([t["time"] for t in truth], [s["time"] for s in after], tolerance)
+    known_shots = [i for i, t in enumerate(truth) if t["player"]]
+    assisted = dict(right=sum(i in helped and plain(after[helped[i]]["player"]) == plain(truth[i]["player"]) for i in known_shots), total=len(known_shots))
     kinds = ("shots", "logged", "missed", "named", "correct", "wrong", "not_judged", "team_only", "team_right", "team_wrong", "abstained", "duplicates")
     seen, hidden = ({k: groups[g][k] for k in kinds} | dict(reasons=dict(reasons[g].most_common())) for g in (True, False))
     line = sorted((place.get(k, s["time"]), s["rack"]) for k, s in enumerate(log) if s["rack"] is not None)
     return dict(tolerance=tolerance, offset=offset, judged="log as corrected" if corrected else "camera only", observable=seen, unobservable=hidden,
                 extra=sorted(extra), racks=racks([(t["time"], t["rack"]) for t in truth], line) if truth[0]["rack"] else None,
                 **{k: note[k] for k in ("corrected", "added_by_hand", "without_time", "deleted")},
+                predictions=judge(truth, log, found), assisted=assisted,
                 close=sum(b["time"] - a["time"] < 2 * tolerance for a, b in zip(truth, truth[1:])), shots=rows)
+
+
+def judge(truth, log, found):
+    """Predictions are guesses for shots the camera did not name. They are counted by source, and never as an answer of the camera."""
+    sources = {}
+    for i, k in sorted(found.items()):
+        if isinstance(g := log[k]["predicted"], dict):
+            n = sources.setdefault(g["source"], dict(right=0, total=0, not_judged=0))
+            n["total" if truth[i]["player"] else "not_judged"] += 1
+            n["right"] += bool(truth[i]["player"]) and plain(g["player"]) == plain(truth[i]["player"])
+    return dict(sources=sources, unknown=sum(s["predicted"] == "unknown" for s in log))
 
 
 def report(r):
@@ -174,6 +197,12 @@ def report(r):
              row("Not logged at all", lambda g: str(g["missed"])),
              row("Logged twice", lambda g: str(g["duplicates"])), "",
              f"Logged, but no real shot near: {len(r['extra'])}" + (f" (at {', '.join(map(str, r['extra'][:20]))} s)" if r["extra"] else "")]
+    p, a = r["predictions"], r["assisted"]
+    told = ", ".join(f"{k} {share(n['right'], n['total'])}"
+                     + (f" and {n['not_judged']} not judged" if n["not_judged"] else "") for k, n in p["sources"].items())
+    lines += ["", "Predictions, right by source (guesses, not counted in the table): " + (told or "none") if told or not p["unknown"]
+              else "Predictions: not in this log",
+              f"After the operator, assisted by a person and not the work of the camera: {share(a['right'], a['total'])} real shots with the right player", ""]
     b = r["racks"]
     lines.append(f"New racks: {b['true']} real, {b['found']} found, {b['missed']} missed, {b['false']} false (as the log stands now, after corrections)" if b else "New racks: not in the truth sheet")
     lines += [f"{n} {words}" for n, words in (

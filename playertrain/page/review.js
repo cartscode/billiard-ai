@@ -1,7 +1,8 @@
 "use strict";
 const $ = id => document.getElementById(id), view = $("view"), pen = view.getContext("2d");
-let all = [], shown = [], now = null, boxes = [], chosen = -1, drag = null, changed = false, choices = {};
+let all = [], shown = [], now = null, boxes = [], tags = [], chosen = -1, drag = null, changed = false, choices = {};
 const image = new Image();
+const nobody = b => b.label === "nonplayer" || b.label === "screen";
 const say = text => { $("message").textContent = text; };
 
 async function api(path, method = "GET", data) {
@@ -23,7 +24,7 @@ function draw() {
   pen.font = `${Math.round(view.width / 55)}px sans-serif`;
   boxes.forEach((b, i) => {
     const [l, u, r, d] = b.box;
-    pen.strokeStyle = pen.fillStyle = i === chosen ? "#ffd479" : b.label === "nonplayer" ? "#ff7b72" : "#58d68d";
+    pen.strokeStyle = pen.fillStyle = i === chosen ? "#ffd479" : b.label === "screen" ? "#79b8ff" : b.label === "nonplayer" ? "#ff7b72" : "#58d68d";
     pen.strokeRect(l, u, r - l, d - u);
     pen.fillText(`${i + 1} ${b.label}${b.player === "none" ? "" : " " + b.player}${b.aiming === "yes" ? " aims" : ""}${b.shooter ? " SHOOTER" : ""}`, l, Math.max(u - 5, view.width / 55));
     if (i === chosen) for (const [x, y] of [[l, u], [r, u], [l, d], [r, d]]) pen.fillRect(x - grab() / 3, y - grab() / 3, grab() / 1.5, grab() / 1.5);
@@ -42,22 +43,31 @@ function rows() {
     for (const [key, values] of [["label", choices.labels], ["player", choices.players], ["aiming", choices.aiming]]) {
       const select = options(document.createElement("select"), values, b[key]);
       select.title = key;
-      select.disabled = b.label === "nonplayer" && key !== "label";
+      select.disabled = nobody(b) && key !== "label";
       select.onchange = () => {
         b[key] = select.value;
-        if (b.label === "nonplayer") Object.assign(b, {player: "none", aiming: "no", shooter: false});
+        if (nobody(b)) Object.assign(b, {player: "none", aiming: "no", shooter: false});
         update(true);
       };
       row.append(select);
     }
     const shooter = document.createElement("label"), tick = document.createElement("input");
-    Object.assign(tick, {type: "checkbox", checked: b.shooter, disabled: b.label === "nonplayer"});
+    Object.assign(tick, {type: "checkbox", checked: b.shooter, disabled: nobody(b)});
     tick.onchange = () => { boxes.forEach(o => { o.shooter = o === b && tick.checked; }); update(true); };
     shooter.append(tick, " shooter");
     remove.textContent = "Delete";
     remove.onclick = () => { boxes.splice(i, 1); chosen = -1; update(true); };
     row.append(shooter, remove);
     return row;
+  }));
+}
+function ticks() {
+  $("tags").replaceChildren(...choices.tags.map(t => {
+    const label = document.createElement("label"), tick = document.createElement("input");
+    Object.assign(tick, {type: "checkbox", checked: tags.includes(t)});
+    tick.onchange = () => { tags = tags.filter(o => o !== t).concat(tick.checked ? [t] : []); changed = true; };
+    label.append(tick, " " + t);
+    return label;
   }));
 }
 function update(edit = false) { changed ||= edit; draw(); rows(); }
@@ -98,11 +108,11 @@ async function open(key) {
   const label = await api("pictures/" + key);
   image.src = `/picture/${key}.jpg`;
   await image.decode();
-  now = p; boxes = label.boxes; chosen = -1; changed = false;
+  now = p; boxes = label.boxes; tags = label.tags; chosen = -1; changed = false;
   view.width = image.naturalWidth; view.height = image.naturalHeight;
   $("list").value = key; $("time").value = p.time;
   say(label.verified ? `Verified by ${label.verified_by}` : boxes.length ? "Proposal or draft: not verified yet" : "No boxes yet");
-  update(); await events();
+  update(); ticks(); await events();
 }
 function fill() {
   shown = all.filter(p => !$("filter").value || !p.verified || p === now);
@@ -114,7 +124,7 @@ const step = by => run(async () => { const p = shown[shown.indexOf(now) + by]; i
 
 async function save(name) {
   if (!now) return;
-  const label = await api("pictures/" + now.id, "PUT", {boxes, verified_by: name});
+  const label = await api("pictures/" + now.id, "PUT", {boxes, tags, verified_by: name});
   changed = false; now.verified = label.verified; fill();
   if (name) await step(1)(); else say("Saved as draft");
 }

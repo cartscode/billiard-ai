@@ -105,6 +105,8 @@ def run(shots=900):
         table[kind][("seen " if seen else "unseen ") + result] += 1
         if result == "open":
             table[kind]["because " + str(call.get("code", call["why"]))] += 1
+            if guess := call.get("guess"):  # a prediction is counted apart: it never becomes a name by itself
+                table[kind]["predicted " + ("right" if guess["shirt"] == truth else "wrong")] += 1
     total = sum(table.values(), Counter())
     return dict(cases={k: dict(v) for k, v in table.items()}, total=dict(total))
 
@@ -116,4 +118,5 @@ if __name__ == "__main__":
     t = out["total"]
     named, seen = [t.get(f"{a} {b}", 0) for a in ("seen", "unseen") for b in ("right", "wrong")], sum(t.get(f"seen {b}", 0) for b in ("right", "wrong", "open"))
     print(f"Observable shots named right: {t.get('seen right', 0)} of {seen}")
+    print(f"Predictions for shots without a name: {t.get('predicted right', 0)} right, {t.get('predicted wrong', 0)} wrong, {t.get('seen open', 0) + t.get('unseen open', 0) - t.get('predicted right', 0) - t.get('predicted wrong', 0)} without any")
     print(f"Wrong among all named: {named[1] + named[3]} of {sum(named)}")

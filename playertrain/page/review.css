@@ -11,4 +11,5 @@ button.main { background: #1d6b43; }
 #message { padding: 0 14px; min-height: 1.4em; color: #ffd479; }
 #boxes div { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px; border-left: 4px solid transparent; }
 #boxes div.on { border-color: #ffd479; background: #20262d; }
+#tags { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 10px; }
 #time { width: 6em; }

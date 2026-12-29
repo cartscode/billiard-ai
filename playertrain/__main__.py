@@ -5,8 +5,8 @@ import json
 import sys
 from pathlib import Path
 
-from playertrain import machine, models, score
-from playertrain.store import ROOT, SPLITS, Store, sha, write
+from playertrain import corrections, machine, models, score
+from playertrain.store import ROOT, SPLITS, VIEWS, Store, sha, write
 
 
 def arguments(argv):
@@ -18,16 +18,23 @@ def arguments(argv):
     add = lambda name, words: commands.add_parser(name, help=words, description=words, parents=[work])
     add("doctor", "check this computer")
     add("status", "show matches, pictures and how many are verified")
+    add("inventory", "show the views of every match, and if there is enough to justify training (exit code 0: ready)")
     p = add("import", "register a recording; the video itself is not copied")
     p.add_argument("video")
     p.add_argument("--match", required=True)
     p.add_argument("--split", required=True, choices=SPLITS)
+    p.add_argument("--view", choices=VIEWS, default=VIEWS[0], help="where the camera is (default: overhead). opposite: overhead from the other end. "
+                   "switched: a program that changes views")
     p.add_argument("--approved-by", required=True, help="who allowed the use of this recording")
     p = add("extract", "take pictures out of the recordings of a match")
     p.add_argument("--match", required=True)
     p.add_argument("--every", required=True, type=float, metavar="SECONDS")
     p.add_argument("--from", dest="start", type=score.seconds, default=0.0, metavar="TIME", help="seconds, 3:05 or 1:02:03")
     p.add_argument("--to", dest="end", type=score.seconds, metavar="TIME")
+    p = add("corrections", "bring in the approved corrections of the shot logger, as pictures that a person must still check")
+    p.add_argument("--log", required=True, metavar="FOLDER", help="the data folder of the shot logger, with shotlog.db")
+    p.add_argument("--match", required=True, help="the match here, with its recordings already imported")
+    p.add_argument("--shotlog-match", metavar="ID", help="only this match of the shot logger")
     p = add("candidates", "let the existing models propose boxes; a person must check them")
     p.add_argument("--match", required=True)
     p = add("review", "open the page for checking boxes, on this computer only")
@@ -55,6 +62,7 @@ def arguments(argv):
     p.add_argument("--model", required=True, metavar="CANDIDATE")
     p.add_argument("--approved-by", required=True)
     p.add_argument("--accept-fewer-aiming", action="store_true")
+    p.add_argument("--accept-withdrawn", action="store_true", help="also if a correction in its dataset was taken back later")
     p = add("rollback", "go back to the model before this one")
     p.add_argument("--show", action="store_true", help="only say which model is used now")
     return parser.parse_args(argv)
@@ -77,6 +85,26 @@ def review(store, port):
     server.serve_forever()
 
 
+def count(n):
+    return f"{n['recordings']} recording(s), {n['pictures']} pictures, {n['verified']} verified"
+
+
+def inventory(found):
+    for match, r in found["matches"].items():
+        for view, n in r["views"].items():
+            print(f"{match} ({r['split']}), {view}: {count(n)}")
+    print("\nVerified pictures per view:")
+    for view in VIEWS:
+        n = found["views"].get(view)
+        print(f"  {view}: " + (", ".join(f"{n[s]} {s}" for s in SPLITS) if n else "no recording"))
+    if found["missing"]:
+        print("\nNot ready to train. Missing:\n" + "\n".join(f"  {m}" for m in found["missing"]))
+    else:
+        print("\nReady: there are enough checked pictures to try training. First use score to see if training is the right answer.")
+    print("These limits are a sensible start. They were not measured.")
+    return 1 if found["missing"] else 0
+
+
 def execute(a):
     if a.command == "rollback":
         if a.show:
@@ -91,14 +119,23 @@ def execute(a):
         return 0 if machine.doctor(store.work) else 1
     if a.command == "status":
         for match, n in store.status().items():
-            print(f"{match}: {n['split']}, {n['recordings']} recording(s), {n['pictures']} pictures, {n['verified']} verified")
+            print(f"{match}: {n['split']}, {count(n)}")
+            for view, m in n["views"].items():
+                print(f"  {view}: {count(m)}")
         print(f"Work folder: {store.work}")
+    elif a.command == "inventory":
+        return inventory(store.inventory())
     elif a.command == "import":
-        v = store.add(a.video, a.match, a.split, a.approved_by)
-        print(f"{v['match']} ({v['split']}): {v['width']}x{v['height']}, {v['fps']} pictures per second, {v['duration']} seconds. The video was not copied.")
+        v = store.add(a.video, a.match, a.split, a.approved_by, a.view)
+        print(f"{v['match']} ({v['split']}, {v['view']}): {v['width']}x{v['height']}, {v['fps']} pictures per second, {v['duration']} seconds. The video was not copied.")
     elif a.command == "extract":
         n = store.extract(a.match, a.every, a.start, a.end)
         print(f"{n['new']} new pictures, {n['kept']} were already there, {n['unreadable']} could not be read")
+    elif a.command == "corrections":
+        n = corrections.bring(store, a.log, a.match, a.shotlog_match)
+        print(f"{n['new']} new corrections, {n['kept']} were already there. None of the pictures is verified by this: open review.")
+        for why, number in n["skipped"].items():
+            print(f"Skipped {number}: {why}")
     elif a.command == "candidates":
         store.videos(a.match)  # a wrong name is told before the models load
         n = store.propose(a.match, models.proposer(), sha(models.STANCE))
@@ -108,7 +145,8 @@ def execute(a):
     elif a.command == "version":
         v = store.freeze(a.name, a.leave_out_unverified)
         print(json.dumps(v["counts"], indent=1))
-        print(f"{v['name']} is frozen. Data hash {v['data_hash'][:16]}. Left out as not verified: {v['left_out_unverified']}")
+        print(f"{v['name']} is frozen. Data hash {v['data_hash'][:16]}. Left out as not verified: {v['left_out_unverified']}. "
+              f"Corrections from the shot logger: {len(v['corrections'])}")
     elif a.command == "train":
         models.train(store, a.data, a.approve, a.name, a.batch, a.epochs, a.workers)
     elif a.command == "evaluate":
@@ -120,7 +158,7 @@ def execute(a):
         Path(f"{base}.md").write_text(score.report(result) + "\n", encoding="utf8")
         print(score.report(result) + f"\nEvery shot: {base}.json")
     elif a.command == "promote":
-        print(f"The shot logger will use {models.promote(store, a.model, a.approved_by, a.accept_fewer_aiming)['weights']} after a restart.")
+        print(f"The shot logger will use {models.promote(store, a.model, a.approved_by, a.accept_fewer_aiming, a.accept_withdrawn)['weights']} after a restart.")
     return 0
 
 

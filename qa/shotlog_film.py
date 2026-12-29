@@ -53,6 +53,10 @@ class Film(simulation.Source):
         self.back = None
         type(self).now_open = self
 
+    def sample(self, t):
+        Film.now_open = self  # the drawn detectors answer for the film that is read now
+        return super().sample(t)
+
     def people(self, t):
         """[(who, box in pixels of 1920 x 1080)]: whoever plays stands behind the cue ball, on the line of the stroke."""
         out = [("staff", (1700, 380, 1840, 600))]

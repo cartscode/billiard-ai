@@ -10,20 +10,21 @@ import threading
 import urllib.request
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from flask import Flask, Response, abort, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 
 from desk_config import settings as check_settings
-from shotlog.book import FOULS, POCKETS, Book, Review
+from shotlog.book import ACTOR, FOULS, POCKETS, REASON, Book, Review
 from shotlog.live import OVERLAYS, Live
 from shotlog.shirts import Shirts
 
 HERE = Path(__file__).resolve().parent
 VIDEOS = (".mp4", ".mkv", ".mov", ".avi")
 LOCAL = ("127.0.0.1", "localhost")
-LAYOUTS = ("overhead", "two", "switched")  # one camera above the table, table and player camera, one program that switches
+# one camera above the table, one camera from the side or a corner, table and player camera, one program that switches
+LAYOUTS = ("overhead", "angled", "two", "switched")
 
 
 def registered(source):
@@ -93,6 +94,10 @@ def create(data, videos, profiles=None, practice=False, model=APPROVED):
             abort(403)
         if request.method not in ("GET", "HEAD") and not request.headers.get("X-Shotlog"):
             abort(403)
+        said = request.get_json(silent=True) if request.is_json else None
+        why = said.get("reason") if isinstance(said, dict) else None
+        ACTOR.set(unquote(request.headers.get("X-Operator", ""))[:40].strip() or "operator")
+        REASON.set(why.strip()[:200] if isinstance(why, str) else "")
 
     @app.after_request
     def headers(r):
@@ -119,11 +124,17 @@ def create(data, videos, profiles=None, practice=False, model=APPROVED):
             raise ValueError("Send a JSON object")
         return d
 
-    def after_change(match):
+    def after_change(match, shot=None):
         with live.lock:
             if match == live.match and live.config:
                 live.refresh()
-        return jsonify(book.view(match))
+            lesson = live.lessons.corrected(shot) if shot and match == live.match else None
+        return jsonify(**book.view(match), lesson=lesson)
+
+    def part(region):
+        """A rectangle as parts of the picture: [left, top, right, bottom]."""
+        return isinstance(region, list) and len(region) == 4 and all(type(v) in (int, float) and 0 <= v <= 1 for v in region) \
+            and region[0] < region[2] and region[1] < region[3]
 
     # ------------------------------------------------------------ page
 
@@ -231,8 +242,68 @@ def create(data, videos, profiles=None, practice=False, model=APPROVED):
 
     @app.post("/api/v1/matches/<key>/undo")
     def undo(key):
-        book.undo(key, (request.get_json(silent=True) or {}).get("sure") is True)
+        gone = book.undo(key, (request.get_json(silent=True) or {}).get("sure") is True)
+        if key == live.match:
+            live.lessons.withdraw(gone)
         return after_change(key)
+
+    # ------------------------------------------------------------ corrections and what is learned from them
+
+    @app.get("/api/v1/corrections")
+    def corrections():
+        """The correction log. ?match= &text= &rack= &player= &reason= &camera= &training="""
+        ask = {k: v for k, v in request.args.items() if v}
+        if "rack" in ask:
+            if not ask["rack"].isdecimal():
+                raise ValueError("Choose a rack number")
+            ask["rack"] = int(ask["rack"])
+        if set(ask) - {"match", "text", "rack", "player", "reason", "camera", "training"}:
+            raise ValueError("Unknown filter")
+        return jsonify(book.corrections(ask.pop("match", None), **ask))
+
+    @app.post("/api/v1/samples/<uid>")
+    def review_sample(uid):
+        """The review: may this shirt picture be used for training?"""
+        state = body().get("state")
+        now = book.state_of(uid)
+        if state not in ("approved", "rejected", "waiting") or now not in ("waiting", "approved", "rejected", "check again"):
+            raise ValueError("Choose approved, rejected or waiting" if now != "withdrawn" else "This correction was taken back, so its sample cannot be used")
+        book.set_state(uid, state, REASON.get())
+        return jsonify(uid=uid, state=book.state_of(uid))
+
+    @app.post("/api/v1/shots/<int:shot>/learn/region")
+    def learn_region(shot):
+        d = body()
+        if not part(d.get("region")) or type(d.get("picture")) is not int or type(d.get("player")) is not int:
+            raise ValueError("Mark the shirt in the replay")
+        return jsonify(live.lessons.region(shot, d["picture"], d["region"], d["player"]))
+
+    @app.post("/api/v1/shots/<int:shot>/similar")
+    def similar(shot):
+        """Give other shots with the same shirt the same player. Without "sure" it only shows what would change."""
+        d = body()
+        if not isinstance(d.get("shots"), list) or not all(type(i) is int for i in d["shots"]):
+            raise ValueError("Choose shots from the list")
+        if book.match_of(shot) != live.match:
+            raise ValueError("Open the match of this shot first")
+        live.lessons.apply(shot, d["shots"], d.get("sure") is True)
+        return after_change(live.match)
+
+    @app.post("/api/v1/matches/<key>/left-out")
+    def left_out(key):
+        """Something that was not logged by itself: it was a shot (log: true), or it was not."""
+        d = body()
+        if type(d.get("id")) is not int or type(d.get("log")) is not bool:
+            raise ValueError("Say whether this was a shot")
+        book.settle(key, d["id"], d["log"], d.get("sure") is True)
+        return after_change(key)
+
+    @app.post("/api/v1/jerseys")
+    def jerseys():
+        if not live.match:
+            raise ValueError("Start a match first")
+        live.lessons.use(body().get("player"))
+        return jsonify(live.state()["shirts"])
 
     @app.get("/api/v1/shots/<int:shot>")
     def one_shot(shot):
@@ -244,7 +315,8 @@ def create(data, videos, profiles=None, practice=False, model=APPROVED):
     def edit(shot):
         d = body()
         sure = d.pop("sure", False) is True
-        return after_change(book.edit(shot, d, sure))
+        d.pop("reason", None)
+        return after_change(book.edit(shot, d, sure), shot if set(d) & {"player", "checked", "deleted"} else None)
 
     @app.post("/api/v1/shots/<int:shot>/learn")
     def learn(shot):
@@ -314,13 +386,68 @@ def create(data, videos, profiles=None, practice=False, model=APPROVED):
             if not all(Path(s).name == s and Path(s).suffix.lower() in VIDEOS and (videos / s).is_file() for s in chosen):
                 raise ValueError("Unknown recording")
             source["sources"] = [str(videos / s) for s in chosen]
-        if phase == "playing" and not source["live"]:
-            logged = [s["time"] for s in book.view(live.match)["shots"] if s["source"] == "camera"]
-            if logged and max(logged) >= source["start"]:
-                raise ValueError(f"This match already has camera shots up to {max(logged):.0f} seconds. "
-                                 "Start later than that, or begin a new match.")
-        live.start(phase, source, bool(d.get("fast")))
+        return jsonify(ok=True, **live.start(phase, source, bool(d.get("fast")), d.get("switch") is True))
+
+    @app.post("/api/v1/capture/log")
+    def begin_logging():
+        """Log the picture that is running now. Nothing is opened, stopped or wound back. Asking twice does nothing more."""
+        return jsonify(live.go("official", body().get("fast") is True))
+
+    @app.post("/api/v1/capture/pause")
+    def pause():
+        """Stop or continue the logging. The picture goes on."""
+        return jsonify(live.pause(body().get("on", True) is True))
+
+    @app.post("/api/v1/capture/freeze")
+    def freeze():
+        """Let a recording stand still, or go on."""
+        live.freeze(body().get("on", True) is True)
         return jsonify(ok=True)
+
+    @app.post("/api/v1/recheck")
+    def recheck():
+        """Look at a part of the recording again. Nothing changes until the operator chooses from the result."""
+        d = body()
+        if d.get("close"):
+            live.recheck.clear()
+        elif "keys" in d:
+            if not isinstance(d["keys"], list) or not all(isinstance(k, str) for k in d["keys"]):
+                raise ValueError("Choose changes from the list")
+            live.recheck.apply(d["keys"], d.get("sure") is True)
+            return after_change(live.match)
+        elif not live.match:
+            raise ValueError("Start a match first")
+        else:
+            live.recheck.start(d.get("start"), d.get("end"))
+        return jsonify(live.recheck.state() or {})
+
+    @app.post("/api/v1/areas")
+    def areas():
+        """Parts of the picture that do not count: {"rows": [{"kind": "screen", "points": [[x, y], ...]}], "view": "people"}."""
+        d = body()
+        if d.get("view", "people") not in ("people", "table"):
+            raise ValueError("Choose the player picture or the table picture")
+        live.set_areas(d.get("rows"), d.get("view", "people"))
+        return jsonify(live.state()["areas"])
+
+    @app.post("/api/v1/referee")
+    def referee():
+        """{"alone": true}: no referee is in view."""
+        if not live.match or type(body().get("alone")) is not bool:
+            raise ValueError("Say whether a referee is in view")
+        live.set_alone(body()["alone"])
+        return jsonify(live.state()["shirts"])
+
+    @app.post("/api/v1/lag")
+    def lag():
+        """Who won the lag and who breaks first. {"again": true}: they lag once more."""
+        d = body()
+        if not live.match:
+            raise ValueError("Start a match first")
+        if d.get("again") is not True and d.get("breaker") is None:
+            raise ValueError("Choose who breaks first")
+        live.decide_opening(d.get("winner"), d.get("breaker"), d.get("again") is True)
+        return jsonify(book.view(live.match))
 
     @app.post("/api/v1/capture/stop")
     def stop():
@@ -340,8 +467,7 @@ def create(data, videos, profiles=None, practice=False, model=APPROVED):
         """A shirt marked by hand: {"region": [left, top, right, bottom] as parts of the picture, "player": 0}."""
         d = body()
         region = d.get("region")
-        if not live.running or not isinstance(region, list) or len(region) != 4 or not all(type(v) in (int, float) and 0 <= v <= 1 for v in region) \
-                or region[0] >= region[2] or region[1] >= region[3] or "player" not in d:
+        if not live.running or not part(region) or "player" not in d:
             raise ValueError("Show the picture, then mark a shirt in it")
         live.teach_region(region, d["player"])
         return jsonify(live.state()["shirts"])
@@ -383,8 +509,15 @@ def create(data, videos, profiles=None, practice=False, model=APPROVED):
     @app.get("/api/v1/people.jpg")
     def people():
         """The player camera alone, for pointing at people."""
-        picture = live.shooter.frame if live.running else None
-        if picture is None:
+        return small(live.shooter.frame)
+
+    @app.get("/api/v1/table.jpg")
+    def table_picture():
+        """The table camera alone, for marking screens in it."""
+        return small(live.config.get("picture"))
+
+    def small(picture):
+        if picture is None or not live.running:
             return "", 204
         import cv2
 

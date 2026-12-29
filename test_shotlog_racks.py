@@ -298,7 +298,7 @@ def web(app):
 
 def logging(app, web, **more):
     m = web("/matches", dict(players=PAIR, race=3) | more)["id"]
-    app.live.config = dict(phase="playing", start=0, labels={})
+    app.live.config, app.live.mode = dict(phase="playing", start=0, labels={}), "official"
     app.live.refresh()
     return m
 
@@ -313,7 +313,7 @@ def show(app, balls, start, seconds=6.0, **more):
 def finished(n, t, pots=(), first=1, moved=True, **more):
     paths = {"cue_ball": [[t, 0.6, 0.5]]} | ({"1_ball": [[t, 0.5, 0.4]]} if moved else {})
     return dict(kind="Auto", capture_id=n, time=t, duration=2.0, pots=list(pots), first=first, paths=paths, pocket_entries={},
-                rest={"cue_ball": (0.3, 0.5)} | {f"{k}_ball": v for k, v in RACK.items()}) | more
+                rest={"cue_ball": (0.3, 0.3 + t % 40 / 100)} | {f"{k}_ball": v for k, v in RACK.items()}) | more
 
 
 def test_nothing_is_logged_until_the_new_rack_stands(app, web):

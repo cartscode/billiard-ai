@@ -49,6 +49,8 @@ try {
   }, 'the shirts', 30)
   check((await get('/state')).shirts.counts.every(c => c >= 12), 'both shirts are learned from their boxes')
   await shot('6-overhead-setup')
+  // the whole film from its beginning: stop the preview first, because Start logging goes on where the picture is
+  await click('Stop'); await until(async () => !(await get('/state')).running, 'the stop')
   await page.locator('[data-f=fast]').check(); await page.locator('#begin2').click()
   await until(async () => (await get('/state')).match.shots.length >= 1, 'the first shot')
   await until(async () => (await get('/state')).people.length >= 2, 'people while playing')

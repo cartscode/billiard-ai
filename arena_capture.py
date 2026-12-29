@@ -24,6 +24,8 @@ from scripts.yellow_doubt import Doubt, resolve_by_ledger
 
 NUMBER = {"cue_ball": 0, **{f"{n}_ball": n for n in range(1, 10)}}
 ALONE_S = 0.5  # without a matching player picture for this long, the table camera goes on alone
+# Only for the shot logger: phases in which strokes are followed but are not official. The table stays known.
+WATCHED = ("setup", "paused", "lag")
 YOLO = Detector = None  # loaded by networks(), only when a real source starts
 
 
@@ -252,6 +254,9 @@ def run(config, stop, publish, record, scan=False):
         if config.get("calibration"):
             tracker.pockets = [tuple(point) for point in config["calibration"]]
             tracker.pocket_samples = [p for p in tracker.pockets for _ in range(30)]
+        elif config.get("recognise") and len(table) == 6:  # the same table goes on; a few looks can still correct it
+            tracker.pockets = list(table)
+            tracker.pocket_samples = [p for p in table for _ in range(5)]
         return tracker
 
     recent_frames = deque(maxlen=90)
@@ -305,17 +310,40 @@ def run(config, stop, publish, record, scan=False):
     general = YOLO(str(MODEL.parents[1] / "yolo26n.pt")) if networked and (live or recognise) else None
     tracks = PlayerTracks()
     history = deque()
+    table = []  # the six pockets, as last known
     tracker = new_tracker()
     trace = []
-    table = []  # the six pockets, as last known
+    capture_id, begun = None, phase == "playing"  # begun: the running stroke started while shots were official
     lost = None  # None, "lost" while a camera is away, "checking" until it shows the same table
     away = same_table = None
     picture = b""
+
+    def cut_short(why):
+        """The running stroke cannot be followed to its end. What was seen of it is not thrown away."""
+        nonlocal interrupted
+        interrupted += int(bool(tracker.shot))
+        if tracker.shot and recognise and begun:
+            s = tracker.shot
+            record(dict(cut=why, capture_id=capture_id, time=round(s["start"] + config["start"], 2), clip=clip if clip_times else None,
+                        clip_times=clip_times, paths={k: v[:150] for k, v in s["paths"].items() if v}, rest=s["before"],
+                        pots=[NUMBER[n] for n in s["entries"] if NUMBER[n]], scratch="cue_ball" in s["entries"],
+                        pocket_entries={n: [where, round(ts + config["start"], 2)] for n, (where, ts) in s["entries"].items()}))
+
+    def new_people():
+        """Nobody can be followed through a cut or a lost camera."""
+        if hasattr(recognise, "cut"):
+            recognise.cut()
+        return PlayerTracks()
+
+    config["open"] = feeds
+    reuse = dict(config.pop("reuse", None) or {})  # cameras that another run has open already
     try:
         feeds.extend(config.get("feeds") or ())
         for src in config["sources"] if not feeds else ():
             feeds.append(
-                simulated
+                reuse.pop(src)
+                if src in reuse
+                else simulated
                 if simulated
                 else config["receiver"]
                 if src == "vdo"
@@ -339,6 +367,11 @@ def run(config, stop, publish, record, scan=False):
         timing = deque(maxlen=90)
         looks = tracked = 0
         while not stop.is_set():
+            if config.get("frozen") and not live:  # the video stands still, and goes on from the same picture
+                stood = time.monotonic()
+                time.sleep(0.03)
+                start += time.monotonic() - stood
+                continue
             if live:
                 now = time.monotonic()
                 worked = i and not (scan or diagnostic)  # then a lost camera is worth waiting for
@@ -350,7 +383,7 @@ def run(config, stop, publish, record, scan=False):
                             away = [round(t + config["start"], 1), None]
                             record(dict(camera="camera lost", time=away[0]))
                         lost, same_table = "lost", None
-                        interrupted += int(bool(tracker.shot))
+                        cut_short("The camera was lost while this shot was running")
                         tracker = new_tracker()
                         trace, clip = [], None
                         config["metrics"] = config["metrics"] | dict(lost=lost, away=away, interrupted=interrupted)
@@ -394,7 +427,7 @@ def run(config, stop, publish, record, scan=False):
                     gate = ViewGate()
                     pace.cut()
                     history.clear()
-                    tracks, persons, aim = PlayerTracks(), [], None
+                    tracks, persons, aim = new_people(), [], None
             else:
                 t = i / fps
                 pair = [feeds[0].sample(t)]
@@ -407,7 +440,7 @@ def run(config, stop, publish, record, scan=False):
             if fallback != (len(pair) < len(feeds)):
                 fallback = not fallback
                 history.clear()
-                tracks, persons, aim = PlayerTracks(), [], None
+                tracks, persons, aim = new_people(), [], None
                 if live:
                     record(dict(camera="player camera " + ("lost" if fallback else "back"),
                                 time=round(t + config["start"], 1)))
@@ -429,11 +462,11 @@ def run(config, stop, publish, record, scan=False):
                     pace.cut()
                 reset, ready = gate.step(label, t)
                 if reset:
+                    cut_short("The picture changed while this shot was running")
                     clip = None
-                    interrupted += int(bool(tracker.shot))
                     tracker = new_tracker()
                     trace = []
-                    tracks = PlayerTracks()
+                    tracks = new_people()
                     persons = []
                     aim = None
                     # Retain recent side-view aiming votes only across a direct cut.
@@ -450,10 +483,16 @@ def run(config, stop, publish, record, scan=False):
                 history.append((t, aim))
                 while history and t - history[0][0] > 3:
                     history.popleft()
+            if recognise:
+                config["picture"] = frame
+            config["at"] = dict(frame=pair[0][0], picture=i, time=round(t + config["start"], 3))
             if config["phase"] != phase:
+                same = recognise and {phase, config["phase"]} <= {"playing", *WATCHED}
                 phase = config["phase"]
-                tracker = new_tracker()
-                trace = []
+                config["changed_at"] = dict(config["at"], phase=phase, running=bool(tracker.shot))
+                if not same:
+                    tracker = new_tracker()
+                    trace = []
                 rack_watch = RackWatch()
             if phase in ("waiting", "preparing", "break"):
                 rack_watch.observe(persons, t)
@@ -492,7 +531,7 @@ def run(config, stop, publish, record, scan=False):
             if not scan and label in (None, "top"):
                 was_slow = pace.slow
                 if pace.look(t) and not was_slow:  # what was seen of a running shot is not enough
-                    interrupted += int(bool(tracker.shot))
+                    cut_short("The computer was too slow while this shot was running")
                     tracker = new_tracker()
                     trace = []
                     clip = None
@@ -513,11 +552,14 @@ def run(config, stop, publish, record, scan=False):
                         r.boxes.cls.tolist(),
                     )
                 ]
+                if config.get("outside"):  # balls on a screen in the picture are not on this table
+                    dets = [d for d in dets if config["outside"](d["bbox"])]
                 if recognise:  # for the rack: where every ball lies in this picture
                     config["table_now"] = dict(
                         t=t + config["start"], ready=ready, moving=bool(tracker.shot), pockets=sum(d["class"] == "pocket" for d in dets),
                         balls=[(NUMBER[d["class"]], (d["bbox"][0] + d["bbox"][2]) / 2, (d["bbox"][1] + d["bbox"][3]) / 2)
-                               for d in dets if d["class"] in NUMBER])
+                               for d in dets if d["class"] in NUMBER],
+                        table=[(x, y / tracker.cfg["aspect"]) for x, y in table])
                 if ready:
                     counts["analyzed"] += 1
                     names = [d["class"] for d in dets]
@@ -570,7 +612,7 @@ def run(config, stop, publish, record, scan=False):
                         tracker = new_tracker()
                         history.clear()
                         trace = []
-                remaining = config.get("remaining")
+                remaining = None if recognise and phase in ("setup", "lag") else config.get("remaining")
                 dets = resolve_by_ledger(
                     dets, remaining, lambda d: tracker._inside_pocket(tracker._center(d["bbox"]))
                 )
@@ -585,8 +627,8 @@ def run(config, stop, publish, record, scan=False):
                 # With only one of them left on the table there is nothing to mix up.
                 mix_up = doubt.reason if remaining is None or {1, 9} <= set(remaining) else None
                 counts["yellow_doubt"] = mix_up
-                scoring = phase == "playing" and not pace.slow and not lost
-                if scoring:
+                scoring = (phase == "playing" or recognise and phase in WATCHED) and not pace.slow and not lost
+                if scoring and phase == "playing":
                     seconds = t + config["start"]
                     for n in pot_watch.update(
                         dets, config.get("watched"), tracker, seconds, config.get("settled", ())
@@ -636,11 +678,11 @@ def run(config, stop, publish, record, scan=False):
                             if shooter
                             else None
                         )
-                        capture_id = uuid.uuid4().hex
+                        capture_id, begun = uuid.uuid4().hex, phase == "playing"
                         confidence = []
                         clip = (
                             capture_id
-                            if tuning["replay"] == "on" and config.get("media_root")
+                            if tuning["replay"] == "on" and config.get("media_root") and begun
                             else None
                         )
                         clip_times = []
@@ -659,6 +701,7 @@ def run(config, stop, publish, record, scan=False):
                                 kit=shooter,
                                 aim=duration,
                                 source="Camera",
+                                **({} if begun else {"unofficial": phase}),
                             )
                         )
                     if event["type"] in ("pocket_entry", "pocket_exit"):
@@ -669,6 +712,7 @@ def run(config, stop, publish, record, scan=False):
                                 pocket=event.get("pocket"),  # None: it rolled back out
                                 time=round(event["t"] + config["start"], 2),
                                 unsure_yellow=mix_up,
+                                **({} if begun else {"unofficial": phase}),
                             )
                         )
                     if event["type"] == "shot_end":
@@ -712,6 +756,7 @@ def run(config, stop, publish, record, scan=False):
                                 kit=shooter,
                                 fallback=degraded,
                                 **({"rest": s["before"]} if recognise else {}),  # where the balls lay before the shot
+                                **({} if begun else {"unofficial": phase}),
                             )
                         )
                         # Apply the updated inventory to the same frame that ends the shot.
@@ -799,5 +844,8 @@ def run(config, stop, publish, record, scan=False):
             deadline = (now + 1 / fps) if live else (start + i / fps)
             stop.wait(max(0, deadline - time.monotonic()))
     finally:
+        if recognise and tracker.shot:
+            cut_short("The source stopped while this shot was running")
         for f in feeds:
-            f.close()
+            if f not in config.get("handover", ()):  # another run goes on with this camera
+                f.close()

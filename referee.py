@@ -1,4 +1,6 @@
-"""Sharks race to 13. Replay the match ledger after each observation or edit."""
+"""Sharks 9-ball. Replay the match ledger after each observation or edit."""
+
+RACE = 13  # racks to win, unless the match says otherwise
 
 FOULS = [
     "Scratch",
@@ -11,6 +13,7 @@ FOULS = [
 
 
 def score(match):
+    race = match.get("race_to", RACE)
     players = match["players"]
     stats = [
         dict(
@@ -252,7 +255,7 @@ def score(match):
                     break_run=clean,
                 )
             )
-            if wins[win] >= 13:
+            if wins[win] >= race:
                 winner = win
             else:
                 rack += 1
@@ -287,5 +290,6 @@ def score(match):
         choice=choice,
         streak=streak,
         winner=winner,
+        race_to=race,
         breaking=breaking,
     )

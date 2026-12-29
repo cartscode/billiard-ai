@@ -310,11 +310,11 @@ def test_queue_survives_a_restart(client):
     assert d.match["shots"][0]["balls"] == "1"
 
 
-def test_jersey_still_picks_the_shooter_on_confirm(client):
+def test_operator_can_follow_the_shirt_warning(client):
     d = Desk(client, break_start=False)
     name = d.shot(pots=[1], first=1, kit="yellow")
-    assert d.queue[0]["row"]["player"] == "Bea" and "turn order" in d.queue[0]["row"]["review"]
-    d.post("confirm", id=name)
+    assert d.queue[0]["row"]["player"] == "Ann" and "turn order" in d.queue[0]["row"]["review"]
+    d.post("shot", resolve=name, kind="Legal", pots=[1], player=1)
     assert d.match["shots"][0]["player"] == "Bea"
 
 

@@ -1,0 +1,32 @@
+id,check,expected,actual,status
+QA1-01,"Start match, singles","running, 0-0","(200, [0, 0], 'Tracking')",PASS
+QA1-02,Legal break pots a ball,"A continues, 3 off the table","(0, [1, 2, 4, 5, 6, 7, 8, 9])",PASS
+QA1-03,Miss passes the turn,B at the table,1,PASS
+QA1-04,Accept a camera call,reviewed,"(200, True)",PASS
+QA1-05,Run-out ends the rack,"0-1, rack 2, B breaks","([0, 1], 2, 1)",PASS
+QA1-06,Excel report,valid file,"(200, 11784)",PASS
+QA1-07,Report agrees with the log,10,10,PASS
+QA1-08,Career totals,"8 balls, 1 rack","(8, 1)",PASS
+QA1-09,Broadcast page serves,200,200,PASS
+QA1-10,Stopping the feed keeps the match,0-1,"[0, 1]",PASS
+QA2-01,Scotch doubles order,A2 at the table,2,PASS
+QA2-02,Combination 2 to 9,"[1, 0]","[1, 0]",PASS
+QA2-03,9 potted with a scratch,"9 back, B ball in hand","([1, 0], True, True)",PASS
+QA2-04,Undo the last shot,"A at the table, no foul, call waits again","(0, False, 1)",PASS
+QA2-05,"Push-out, then pass back","choice, then A again","(True, 200, 0)",PASS
+QA2-06,Two balls in one shot,2 and 3 off,"[4, 5, 6, 7, 8, 9]",PASS
+QA2-07,"Uncertain 9, contact not seen",score waits for the operator,"([1, 0], [1, 0], [1, 0])",PASS
+QA2-08,Reject a wrong camera call,"gone, and on record","(200, 'Rejected')",PASS
+QA2-09,Correct an earlier shot,"changed, later shots kept","(200, 'Miss', 5)",PASS
+QA2-10,The operator chooses the race length,race to 9 closes at 9,"([9, 0], 0)",PASS
+QA2-11,Estimated fouls alone cannot award a rack,no rack,"([0, 0], 6)",PASS
+QA3-01,Camera dies during a shot,"clear status, match kept","('Capture error · Camera unavailable', [0, 0])",PASS
+QA3-02,Operator finishes the open shot,Miss,"(200, 'Miss')",PASS
+QA3-03,Manual scoring without a camera,2 off,"(200, [3, 4, 5, 6, 7, 8, 9])",PASS
+QA3-04,Kill the desk and restart,same shots and score,1.6 s,PASS
+QA3-05,Resume tracking after a restart,Tracking,"(200, 'Tracking')",PASS
+QA3-06,Settle a shot that a crash interrupted,"settled, newer call waits","(200, 1)",PASS
+QA3-07,The same click delivered twice,one shot,"([200, 409], 1)",PASS
+QA3-08,Reopen the previous unfinished match,first match is active,"((200, {'ok': True}), True)",PASS
+QA3-09,One damaged old match file,desk still opens,200,PASS
+QA3-10,After the file is restored,both listed,200,PASS

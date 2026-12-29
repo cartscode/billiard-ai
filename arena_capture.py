@@ -592,6 +592,7 @@ def run(config, stop, publish, record, scan=False):
                                 },
                                 scratch=s["scratch"],
                                 edge=[NUMBER[n] for n in s["edge"]],  # down, or on the lip
+                                lost=[NUMBER[n] for n in s["lost"]],  # down, or hidden near a pocket
                                 unsure_yellow=mix_up,
                                 first=None
                                 if mix_up and s["first_moved"] in (1, 9)

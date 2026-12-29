@@ -41,11 +41,11 @@ dialog{background:#101e29;color:#eef8fa;border:1px solid #31505b;border-radius:1
 @media(max-width:900px){#workspace:not(.editing)>[data-lane]{display:contents}#workspace{grid-template-columns:minmax(0,1fr)}.editing .panel{order:initial!important}}
 </style></head><body>
 <header><div class="brand"><svg viewBox="0 0 64 45" fill="#56e2c2"><path d="M2 35Q23 30 25 4Q50 9 57 32L42 28L48 34Q30 29 2 35M2 41Q27 31 60 38Q41 37 31 43Z"/></svg><span>SHARKS <b>ARENA</b></span></div><div class="row"><a class="panelLink" id="cast" href="/desk/broadcast?mode=rotate" target="_blank" rel="noopener">▸ Commercial</a><select id="history" aria-label="Match history"><option value="">Current match</option></select><a id="export" hidden>↓ Excel</a><button id="newMatch" onclick="setup.open=true;setup.scrollIntoView({behavior:'smooth'})">+ New match</button><div id="accessBar" class="row"></div></div></header>
-<main><p id="simulated" class="simulated" hidden><b>SIMULATION</b> Not a real match. Records are kept apart from real ones.</p><p id="recordProblem" class="simulated" role="alert" hidden></p><p id="changed" class="changed" role="status" hidden></p><article id="outdated" role="alert" hidden>
+<main><p id="simulated" class="simulated" hidden><b>SIMULATION</b> Not a real match. Records are kept apart from real ones.</p><p id="recordProblem" class="simulated" role="alert" hidden></p><p id="damagedMatch" class="simulated" role="alert" hidden><b>The file of the current match is damaged and cannot be opened.</b> It is kept as it is. Continue another match on the Reports page, or start a new one.</p><p id="changed" class="changed" role="status" hidden></p><article id="outdated" role="alert" hidden>
 <h2>This desk is running an older server</h2>
 <p>Stop the old feed before starting another match. Your recorded shots stay in match history.</p>
 <a class="panelLink" href="/">Reload the match desk</a>
-</article><div class="row spread gap"><div><small>9-ball &nbsp; / &nbsp; Race to 13 &nbsp; / &nbsp; Winner breaks</small><h1 id="title">Match desk</h1></div><div class="row"><button id="arrange" aria-pressed="false">Arrange layout</button><button id="restore" hidden>Reset layout</button></div><div class="cap"><span class="dot"></span><span id="status">Ready</span></div></div>
+</article><div class="row spread gap"><div><small>9-ball &nbsp; / &nbsp; <span id="raceTo">Race to 13</span> &nbsp; / &nbsp; Winner breaks</small><h1 id="title">Match desk</h1></div><div class="row"><button id="arrange" aria-pressed="false">Arrange layout</button><button id="restore" hidden>Reset layout</button></div><div class="cap"><span class="dot"></span><span id="status">Ready</span></div></div>
 <p id="layoutTip" hidden class="gap">Drag a grip to move a section, or select it to choose a column and position. Changes save on this browser.</p>
 <article id="calls" hidden aria-label="Camera calls to decide"></article>
 <div id="workspace" class="grid"><div data-lane="wide"></div><div data-lane="left"></div><div data-lane="right"></div></div>
@@ -81,7 +81,7 @@ dialog{background:#101e29;color:#eef8fa;border:1px solid #31505b;border-radius:1
 <p>Turn off to pick profiles yourself and use the Sharks turn order. Triangle detection works in both modes.</p>
 <div class="row top" id="samples"></div><datalist id="detected"></datalist><div id="roster"></div>
 <label class="tick top" id="armLabel"><input id="arm" type="checkbox" checked onchange="openingUI()">Start when the triangle lifts</label><p id="armNote" class="top">Use the overhead view for racking. Confirm player names before the triangle lifts. Start manually if the rack is already clear.</p>
-<div class="row top"><label class="grow">Opening shot<select id="opening" onchange="openingUI()"><option>Auto · A if unclear</option><option>Break · Team A</option><option>In progress</option></select></label><button class="primary" id="start" onclick="launch('start')">Start match</button></div><button class="top" id="resume" hidden onclick="launch('resume')">Attach feed to current match</button>
+<div class="row top"><label class="grow">Opening shot<select id="opening" onchange="openingUI()"><option>Auto · A if unclear</option><option>Break · Team A</option><option>In progress</option></select></label><label>Race to<input id="race" type="number" min="1" max="25" step="1" value="13"></label><button class="primary" id="start" onclick="launch('start')">Start match</button></div><button class="top" id="resume" hidden onclick="launch('resume')">Attach feed to current match</button>
 </details>
 <article id="controls" hidden><div id="summary"></div><div id="turn" class="row top"></div>
 </article><article id="entry" hidden><div><h2 id="entryTitle">Record a shot</h2><p id="entryNote"></p><div class="balls top" id="pots"></div>
@@ -355,7 +355,7 @@ function launch(op){
  if(document.querySelector('.person input[type=file]:disabled'))return error('Wait for the portrait upload to finish')
  if(!sources.length&&$('mode').selectedIndex!==2)return error('Choose a feed or manual scoring')
  const players=[...document.querySelectorAll('.person')].map(playerData)
- const data={...deskGuide?.payload(),players,auto_assign:$('autoAssign').checked,arm:isArmed(),sources,live:$('mode').selectedIndex===1,start:Number($('offset')?.value||0),break_start:$('opening').selectedIndex!==2,auto_break:!$('opening').selectedIndex}
+ const data={...deskGuide?.payload(),players,auto_assign:$('autoAssign').checked,arm:isArmed(),sources,live:$('mode').selectedIndex===1,start:Number($('offset')?.value||0),break_start:$('opening').selectedIndex!==2,auto_break:!$('opening').selectedIndex,race_to:Number($('race').value)}
  if(op==='start'&&deskGuide)return deskGuide.start(data)
  if(op==='start'&&canLock){
    if(data.auto_assign&&sources.length&&scanKey!==scanSource(sources))op='scan'
@@ -368,7 +368,7 @@ function table(rows,cols){return '<div class="scroll"><table><thead><tr>'+cols.m
 function toggle(b,n){b.classList.toggle('chosen');if(selected.has(n))selected.delete(n);else selected.add(n)}
 function render(m,archive){
  let finished=m.winner!=null,players=m.players
- renderPhase(m,archive);$('board').hidden=false;$('title').textContent=finished?'Team '+('AB'[m.winner])+' wins':archive?'Match history':'Match desk'
+ renderPhase(m,archive);$('board').hidden=false;$('raceTo').textContent='Race to '+m.race_to;$('title').textContent=finished?'Team '+('AB'[m.winner])+' wins':archive?'Match history':'Match desk'
  $('board').innerHTML=[0,1].map(i=>'<div class="side"><div><small class="'+(i===m.current%2?'on':'')+'">Team '+'AB'[i]+'</small><h2>'+players.filter((p,j)=>j%2===i).map(p=>esc(p.name)).join(' / ')+'</h2></div><strong>'+m.score[i]+'</strong></div>').join('<div class="center"><small>Rack</small><h2>'+m.rack+'</h2></div>')
  $('entry').hidden=$('controls').hidden=archive||finished;$('undo').hidden=archive;$('export').hidden=false;$('export').href='/desk/excel/'+m.key;
  $('summary').innerHTML='<small class="on">'+(m.breaking?'Break':'At the table')+'</small><h2>'+esc(players[m.current].name)+'</h2><p>Lowest ball '+m.remaining[0]+' · Consecutive fouls '+m.streak.join(' / ')+'</p><b class="warn">'+(m.hand?'Ball in hand'+(m.shots.at(-1)?.respot?' · Respot the 9':''):m.choice?'Play or pass back':m.push_pending?'Push-out declared':m.shots.at(-1)?.respot?'Respot the 9':'')+'</b>'
@@ -401,7 +401,7 @@ async function refresh(){
  if(JSON.stringify(s.history)!==lastHistory){lastHistory=JSON.stringify(s.history);$('history').innerHTML=opt('','Current match')+s.history.map(h=>opt(h.key,h.label)).join('');$('history').value=id}
  $('status').textContent=id?'Archive':s.status;$('clock').textContent=id?s.match.date:s.seconds!=null?s.seconds+' s · '+(s.moving?'Shot in progress':'Table feed'):'Standby'
  $('stop').hidden=!s.running||!!id;$('resume').hidden=!s.match||!!id||s.running
- $('outdated').hidden=!!s.labels;$('simulated').hidden=!s.simulation
+ $('outdated').hidden=!!s.labels;$('damagedMatch').hidden=!(s.damaged||[]).some(f=>f.current);$('simulated').hidden=!s.simulation
  canLock=!!s.confirmation_required
  $('feedBusy').hidden=!s.running||scanning
  if(canLock&&!deskGuide)$('start').textContent=scanning?'Detecting players…':$('autoAssign').checked&&$('mode').selectedIndex!==2&&!scanKey?'Detect players first':'Review players'
@@ -507,7 +507,7 @@ function renderPhase(m,archive){
  let name={waiting:'Waiting for triangle',preparing:'Racking',playing:'Match in progress',break:'Commercial break',final:'Match complete'}[m.phase]||'Match in progress'
  let canStart=['waiting','preparing','break'].includes(m.phase)&&!archive
  $('phase').hidden=false
- $('phase').innerHTML='<div class="row spread"><h2>'+name+'</h2>'+(canStart?'<button class="primary" onclick="act(\'play\')">Start now</button>':'')+'</div>'+(m.observed?.length?'<p>Observed · '+esc(m.observed.join(' / '))+'</p>':'')+(canStart?'<p>Scoring paused until the rack clears. Keep the overhead camera on the triangle.</p>':'')+(!archive?'<label class="tick top"><input type="checkbox" onchange="changeAssignment(this)" '+(m.auto_assign!==false?'checked':'')+'>Identify the shooter by jersey within this roster</label>'+(m.locked_at||m.shots.length?'<p class="on top">'+(m.locked_at?'Roster locked · '+esc(m.locked_at.replace('T',' ')):'Roster fixed · scoring started')+'</p>':'<details class="top" style="margin-bottom:0"><summary>Correct player assignments</summary><div class="two top">'+m.players.map((p,i)=>'<label>'+esc(p.name)+' · '+esc(p.kit)+'<select onchange="if(this.value)act(\'assign\',{player:'+i+',id:this.value})">'+opt('','Choose profile')+profiles.map(q=>opt(q.id,q.name+' · '+q.id)).join('')+'</select></label>').join('')+'</div></details>'):'')
+ $('phase').innerHTML='<div class="row spread"><h2>'+name+'</h2>'+(canStart?'<button class="primary" onclick="act(\'play\')">Start now</button>':'')+'</div>'+(m.observed?.length?'<p>Observed · '+esc(m.observed.join(' / '))+'</p>':'')+(canStart?'<p>Scoring paused until the rack clears. Keep the overhead camera on the triangle.</p>':'')+(!archive?'<label class="tick top"><input type="checkbox" onchange="changeAssignment(this)" '+(m.auto_assign!==false?'checked':'')+'>Warn me when a shirt does not match the turn</label>'+(m.locked_at||m.shots.length?'<p class="on top">'+(m.locked_at?'Roster locked · '+esc(m.locked_at.replace('T',' ')):'Roster fixed · scoring started')+'</p>':'<details class="top" style="margin-bottom:0"><summary>Correct player assignments</summary><div class="two top">'+m.players.map((p,i)=>'<label>'+esc(p.name)+' · '+esc(p.kit)+'<select onchange="if(this.value)act(\'assign\',{player:'+i+',id:this.value})">'+opt('','Choose profile')+profiles.map(q=>opt(q.id,q.name+' · '+q.id)).join('')+'</select></label>').join('')+'</div></details>'):'')
 }
 const labelNames={clean:'Clean broadcast',players:'Player boxes',balls:'Ball labels',pockets:'Pocket labels',confidence:'Confidence',paths:'Ball trajectories'}
 $('switches').innerHTML=Object.entries(labelNames).map(([k,v])=>'<label class="tick"><input type="checkbox" data-switch="'+k+'">'+v+'</label>').join('')

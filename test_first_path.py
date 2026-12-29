@@ -194,7 +194,7 @@ def test_public_score_carries_no_waiting_calls_or_private_data(client):  # noqa:
     assert set(body) == {"match", "running", "seconds", "clean"}
     assert set(body["match"]) == {
         "score", "rack", "phase", "winner", "current", "remaining", "hand", "stats", "last",
-        "players", "venue", "look", "simulation", "revision",
+        "players", "venue", "look", "simulation", "revision", "race_to",
     }
     assert set(body["match"]["players"][0]) == {
         "name", "nickname", "team", "nationality", "photo", "kit", "identifier",

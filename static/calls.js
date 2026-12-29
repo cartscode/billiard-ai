@@ -52,7 +52,9 @@ function renderCalls(s,archive){
   if(q.error)ui+='<p class="warn">'+esc(q.error)+'</p>'
   if(q.seen_again.length)ui+='<p class="warn">Still visible on the table: '+q.seen_again.join(', ')+'. Check before confirming.</p>'
   if(guess)ui+='<p class="warn">Possible foul: '+esc(guess)+'. The camera cannot be sure. You decide.</p>'
-  else if(r?.review&&!asking)ui+='<p class="warn">Check: '+esc(r.review)+'</p>'
+  if(q.shirt_of)ui+='<p class="warn"><b>The shirt looked like '+esc(q.shirt_of)+'’s.</b> Turn order says '+esc(r.player)+'. Check the shooter.</p>'
+  const check=(r?.review||'').split(', ').filter(x=>x&&!(q.shirt_of&&x==='turn order')).join(', ')
+  if(!guess&&check&&!asking)ui+='<p class="warn">Check: '+esc(check)+'</p>'
   ui+='<div class="row top"><span>Potted</span><div class="balls" id="callBalls">'+ballButtons(draft.pots,s.match.remaining)+'</div></div>'
   ui+='<div class="row top"><span>Shooter</span>'+s.match.players.map((p,i)=>'<button data-shooter="'+i+'" aria-pressed="'+(draft.player===i)+'" class="'+(draft.player===i?'chosen':'')+'">'+esc(p.name)+'</button>').join('')+'</div><div class="row top" id="callActions">'
   if(unanswered())ui+='<button class="grow" disabled>Answer first</button>'

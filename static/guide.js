@@ -46,8 +46,8 @@ async function openGuide(){
  card.append($('mode').closest('.two'),$('linkBox'),make('picker','<div class="row spread"><b>Which picture is the table?</b><button id="findSources">Find cameras</button></div><p id="pickNote" role="status"></p><div id="pictures"></div>'),$('feeds'))
  detect.append($('scan').parentElement,$('scantext'),$('autoAssign').parentElement,$('autoAssign').parentElement.nextElementSibling||make('scanNote'),$('samples'),$('detected'))
  rosterBlock.append($('roster'))
- rules.append($('armLabel'),$('armNote'),$('opening').parentElement)
- rules.insertAdjacentHTML('beforeend','<div class="readout"><b>Race to 13 · Winner breaks</b><p>Lowest ball first. On a dry break, four object balls must reach a rail. After a legal break a push-out is available. Fouls give ball in hand. Three consecutive fouls lose the rack. Respot the 9 on a foul or push-out.</p><p>Camera calls wait until you confirm them. Safeties and misses are separate.</p></div>')
+ rules.append($('armLabel'),$('armNote'),$('opening').parentElement,$('race').parentElement)
+ rules.insertAdjacentHTML('beforeend','<div class="readout"><b>Winner breaks</b><p>Lowest ball first. On a dry break, four object balls must reach a rail. After a legal break a push-out is available. Fouls give ball in hand. Three consecutive fouls lose the rack. Respot the 9 on a foul or push-out.</p><p>Camera calls wait until you confirm them. Safeties and misses are separate.</p></div>')
  const oldSetupNotice=make('setupShortcut','<button class="primary" id="prepare">Open match setup</button>')
  source.replaceChildren(form[0],$('feedBusy'),oldSetupNotice)
  source.open=false
@@ -78,7 +78,7 @@ async function openGuide(){
  function sourceId(){return JSON.stringify([$('mode').value,$('src')?.value,$('extra')?.value,stream,$('offset')?.value])}
  const getSources=()=>$('mode').selectedIndex===3?['vdo']:[$('src')?.value,$('extra')?.value].filter(Boolean)
  function snapshot(){
-   return {version:1,venue:controls.venue.value,table:controls.tableName.value,settings:values(),mode:$('mode').value,format:$('format').value,opening:$('opening').value,arm:$('arm').checked,automatic:$('autoAssign').checked,
+   return {version:1,venue:controls.venue.value,table:controls.tableName.value,settings:values(),mode:$('mode').value,format:$('format').value,opening:$('opening').value,race:$('race').value,arm:$('arm').checked,automatic:$('autoAssign').checked,
     src:$('src')?.value,extra:$('extra')?.value,offset:$('offset')?.value,calibration:calSource===sourceId()&&$('mode').selectedIndex!==3?points:null,names:sourceNames(),
     labels:Object.fromEntries([...document.querySelectorAll('[data-switch]')].map(el=>[el.dataset.switch,el.checked]))}
  }
@@ -91,7 +91,7 @@ async function openGuide(){
    shownSources=''
    try{
     controls.venue.value=String(data.venue||'').slice(0,80);controls.tableName.value=String(data.table||'').slice(0,40)
-    $('mode').value=data.mode;$('format').value=data.format;$('opening').value=data.opening
+    $('mode').value=data.mode;$('format').value=data.format;$('opening').value=data.opening;$('race').value=Number.isInteger(Number(data.race))&&data.race>=1&&data.race<=25?data.race:13
     $('arm').checked=data.arm===true;$('autoAssign').checked=data.automatic===true
     sourceUI();roster()
     for(const k of ['src','extra','offset'])if($(k)&&data[k]!=null)$(k).value=data[k]
@@ -217,7 +217,7 @@ async function openGuide(){
     case 7:target.append(rules);openingUI();break
     case 8:visual.open=true;target.append(graphics,visual);designPreview();break
     case 9:
-      final.innerHTML='<div class="readout"><b>'+esc($('mode').value)+' · '+esc($('format').value)+'</b><p>'+esc([controls.venue.value,controls.tableName.value].filter(Boolean).join(' · '))+'</p><p>'+ (manual()?'Operator scoring':esc(values().model)+' · '+values().fps+' FPS target · '+esc(values().device))+'</p><p>'+(manual()?'No camera required':report()?'Setup check: '+LEVEL[report().level][1].toLowerCase():'Setup check skipped')+' · '+(points&&calSource===sourceId()?'Six pockets calibrated':'Automatic pocket calibration')+'</p><p>'+esc($('opening').value)+' · '+(isArmed()?'Triangle start':'Immediate start')+'</p></div>'+playerSummary(playerRows())
+      final.innerHTML='<div class="readout"><b>'+esc($('mode').value)+' · '+esc($('format').value)+'</b><p>'+esc([controls.venue.value,controls.tableName.value].filter(Boolean).join(' · '))+'</p><p>'+ (manual()?'Operator scoring':esc(values().model)+' · '+values().fps+' FPS target · '+esc(values().device))+'</p><p>'+(manual()?'No camera required':report()?'Setup check: '+LEVEL[report().level][1].toLowerCase():'Setup check skipped')+' · '+(points&&calSource===sourceId()?'Six pockets calibrated':'Automatic pocket calibration')+'</p><p>Race to '+esc($('race').value)+' · '+esc($('opening').value)+' · '+(isArmed()?'Triangle start':'Immediate start')+'</p></div>'+playerSummary(playerRows())
       target.append(final);break
     case 10:arm.innerHTML='<div class="readout"><b>'+esc(playerRows().map(p=>p.name).join('  /  '))+'</b><p>'+(isArmed()?'Show the entire triangle and hold the overhead view until it is removed.':'Scoring starts immediately.')+'</p><p>Current match history will be preserved.</p></div>';target.append(arm);break
    }
@@ -254,9 +254,12 @@ async function openGuide(){
    update(deskState);renderCalls(deskState,!!$('history').value);window.scrollTo(0,0)
  }
  function reports(state){
-   historyPage.innerHTML=state.history.map(h=>'<div class="report"><strong>'+esc(h.label)+'</strong><div class="row"><button data-report="'+esc(h.key)+'">View report</button><a href="/desk/excel/'+esc(h.key)+'">Excel</a></div></div>').join('')||'<p>No matches yet.</p>'
+   historyPage.innerHTML=state.history.map(h=>'<div class="report"><strong>'+esc(h.label)+'</strong><div class="row"><button data-report="'+esc(h.key)+'">View report</button>'+(h.open&&!h.current?'<button data-reopen="'+esc(h.key)+'">Continue this match</button>':'')+'<a href="/desk/excel/'+esc(h.key)+'">Excel</a></div></div>').join('')||'<p>No matches yet.</p>'
+   if(state.damaged?.length)historyPage.insertAdjacentHTML('beforeend','<p class="warn"><b>'+(state.damaged.length===1?'One match file is':state.damaged.length+' match files are')+' damaged and cannot be opened.</b> Your other matches are fine. In the records folder: '+state.damaged.map(f=>esc(f.key)+'.json').join(', ')+'</p>')
  }
- historyPage.onclick=e=>{if(e.target.dataset.report){$('history').value=e.target.dataset.report;$('history').onchange();show('live')}}
+ historyPage.onclick=async e=>{
+   if(e.target.dataset.reopen){if(await act('reopen',{id:e.target.dataset.reopen})){$('history').value='';await refresh();show('live')}}
+   else if(e.target.dataset.report){$('history').value=e.target.dataset.report;$('history').onchange();show('live')}}
  function newSetup(){
    if(!deskState.running){unlocked=step=0;locked=null;scanKey='';$('history').value='';refresh()}
    show('setup')

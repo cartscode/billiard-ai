@@ -77,7 +77,7 @@ function render(){
  if(!m)content='<section class="empty"><div class="ball"><span>9</span></div><h1>Sharks <b>Arena</b></h1><p>Match coverage begins shortly</p></section>'
  else{
  let players=m.players,st=m.stats
- foot=(m.venue?esc(m.venue.slice(0,22))+' · ':'')+'Race to 13 &nbsp; / &nbsp; '+(n===4?'Scotch doubles':'Singles')+' &nbsp; / &nbsp; Rack '+m.rack
+ foot=(m.venue?esc(m.venue.slice(0,22))+' · ':'')+'Race to '+m.race_to+' &nbsp; / &nbsp; '+(n===4?'Scotch doubles':'Singles')+' &nbsp; / &nbsp; Rack '+m.rack
  if(recent)foot+=' &nbsp; / &nbsp; #'+recent.number+' · '+esc(recent.result)+(recent.balls?' · '+esc(recent.balls):'')
  if(solo){
  let i=(mode==='solo'?active:idx-n/2)%n,p=players[i]

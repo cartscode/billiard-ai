@@ -14,19 +14,19 @@ def start(client, bea):  # noqa: F811
     return d
 
 
-def test_shooter_is_matched_by_the_colour_the_camera_sees(client):  # noqa: F811
+def test_shirt_warning_uses_the_colour_the_camera_sees(client):  # noqa: F811
     d = start(client, dict(seen="orange"))
     d.shot(pots=[1], first=1, kit="orange")
-    assert d.queue[0]["row"]["player"] == "Bea"
+    assert (d.queue[0]["row"]["player"], d.queue[0]["shirt_of"]) == ("Ann", "Bea")
     d.post("reject", id=d.queue[0]["id"])
     d.shot(pots=[1], first=1, kit="yellow")
-    assert d.queue[0]["row"]["player"] == "Ann"  # turn order: no player looks yellow to this camera
+    assert d.queue[0]["shirt_of"] is None  # no player looks yellow to this camera
 
 
 def test_without_a_camera_colour_the_shirt_name_is_used(client):  # noqa: F811
     d = start(client, {})
     d.shot(pots=[1], first=1, kit="yellow")
-    assert d.queue[0]["row"]["player"] == "Bea"
+    assert (d.queue[0]["row"]["player"], d.queue[0]["shirt_of"]) == ("Ann", "Bea")
 
 
 def test_camera_colour_stays_with_the_match_and_off_the_profile_and_broadcast(client):  # noqa: F811

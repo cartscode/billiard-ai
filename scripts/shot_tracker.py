@@ -312,6 +312,15 @@ class ShotTracker:
                     return self._pocket_name(q)
         return None
 
+    def _at_rest(self, name, tr, shot):
+        """Not on its way anywhere when last seen: untouched in this shot, or already stopped.
+
+        Such a ball may be hidden by a hand or a player, so its absence is no proof of a pot.
+        """
+        was, a = shot["before"].get(name), self.cfg["aspect"]
+        untouched = was and math.dist(was, (tr.pos[0], tr.pos[1] / a)) <= 0.012
+        return bool(untouched) or tr.speed() < self.cfg["still_speed"]
+
     def _gone(self, tr, t):
         return tr.missed >= self.cfg["gone_frames"] and t - tr.seen >= self.cfg["gone_s"]
 
@@ -364,10 +373,15 @@ class ShotTracker:
         potted, scratch = [], False
 
         shot["edge"] = self._on_edge(shot)
+        shot["lost"] = []   # went out of sight at rest near a pocket: down, or hidden
         entries = dict(shot["entries"])
         for name, tr in list(self.tracks.items()):
             if tr.missed:
-                entries.setdefault(name, (self._near_pocket(tr), tr.seen))
+                pocket = self._near_pocket(tr)
+                if pocket and name not in entries and self._at_rest(name, tr, shot):
+                    shot["lost"].append(name)
+                    pocket = None
+                entries.setdefault(name, (pocket, tr.seen))
                 del self.tracks[name]
         for name, (pocket, seen) in entries.items():
             if not pocket:

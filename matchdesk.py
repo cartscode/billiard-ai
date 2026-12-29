@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, urlsplit
 from flask import Blueprint, Response, abort, g, jsonify, request, send_file
 
 from desk_config import NUMBERS, CHOICES, DEFAULTS, PRESETS, settings
-from referee import FOULS, score
+from referee import FOULS, RACE, score
 import access
 import simulation
 
@@ -27,11 +27,13 @@ SIMULATION = False  # set by run_desk.py --simulation, together with a separate 
 lock = threading.RLock()
 # Fouls the camera can only guess from first movement and rail evidence.
 GUESSED = ("Wrong first ball", "No rail", "Illegal break", "No contact")
+LONGEST_RACE = 25
 RERACK_S = 10  # after a rack ends, its last balls may be back on the table this soon
 setup_check = None  # the last finished check: what was checked, with which settings, and the result
 found = {"busy": False, "live": False, "items": []}  # sources to choose from
 pictures = {}  # their pictures, by source id
 session = {"status": "Ready", "running": False, "crops": {}}
+listed = {}  # match file -> (its time and size, what the match list shows), so old files are read once
 watching = set()  # camera pictures being sent to the venue network
 stop = threading.Event()
 active_config = {}
@@ -72,7 +74,46 @@ def load(key=None):
         return None
     if len(key) != 32 or not key.isalnum():
         abort(404)
-    return read(STORE / (key + ".json"), None)
+    return stored(STORE / (key + ".json"))
+
+
+def opened(path):
+    """A saved match and its score, or (None, None) when the file is missing or damaged."""
+    try:
+        m = read(path, None)
+        return m, score(m)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None, None
+
+
+def stored(path):
+    return opened(path)[0]
+
+
+def entry(path):
+    """What the match list shows, or None for a damaged file."""
+    m, state = opened(path)
+    try:
+        label = m["date"] + " · " + " / ".join(p["name"] for p in m["players"])
+    except (KeyError, TypeError):
+        return None
+    return dict(key=path.stem, label=label, open=state["winner"] is None)
+
+
+def matches():
+    """(every readable match, newest first, and the damaged files)."""
+    good, damaged, now = [], [], current()
+    files = [(p.stat(), p) for p in STORE.glob("?" * 32 + ".json")]
+    for info, path in sorted(files, key=lambda f: f[0].st_mtime_ns, reverse=True):
+        stamp = info.st_mtime_ns, info.st_size
+        if listed.get(path, (None,))[0] != stamp:
+            listed[path] = stamp, entry(path)
+        row = listed[path][1]
+        if row:
+            good.append(row | dict(current=path.stem == now))
+        else:
+            damaged.append(dict(key=path.stem, current=path.stem == now))
+    return good, damaged
 
 
 def set_phase(m, phase):
@@ -130,7 +171,8 @@ def questions(p, left):
     Every option lists the balls it adds to the pots.
     """
     asks = []
-    edge = p.get("edge", [])
+    lost = p.get("lost", [])
+    edge = p.get("edge", []) + lost
     pots = p.get("pots", []) if not p.get("pending") else [
         int(k[0]) for k in p.get("pocket_entries", {}) if k[0].isdigit()
     ]
@@ -149,10 +191,16 @@ def questions(p, left):
             )
         edge = [n for n in edge if n not in (1, 9)]
     for n in edge:
+        what = "cue ball" if n == 0 else n
+        text = (
+            f"The camera lost sight of the {what} near a pocket. Is it down?"
+            if n in lost
+            else f"The {what} stopped at the edge of a pocket. Is it down?"
+        )
         if n == 0:
             asks.append(
                 dict(
-                    text="The cue ball stopped at the edge of a pocket. Is it down?",
+                    text=text,
                     balls=[],
                     options=[
                         dict(label="Scratch", pots=[], scratch=True),
@@ -163,7 +211,7 @@ def questions(p, left):
         elif n in left and n not in pots:
             asks.append(
                 dict(
-                    text=f"The {n} stopped at the edge of a pocket. Is it down?",
+                    text=text,
                     balls=[n],
                     options=[
                         dict(label=f"{n} is down", pots=[n]),
@@ -231,6 +279,11 @@ def queue_view(m):
                 asks=call["asks"],
                 error=call["error"],
                 repeat=repeat(m, p),
+                shirt_of=next(
+                    (x["name"] for x in m["players"] if shirt(x) == p.get("kit")), None
+                )
+                if row and "turn order" in row["review"]
+                else None,
                 seen_again=[n for n in pots if str(n) in seen],
             )
         )
@@ -356,15 +409,9 @@ def apply(m, e, state=None):
             if shirt(p) == e.get("kit") and shirt(p) and shirt(p) != "unknown"
         ]
         if len(found) == 1:
-            opening = not m["events"] and m.get("auto_break", False)
-            if opening or (
-                len(m["players"]) == 2
-                and not state["breaking"]
-                and not state["hand"]
-                and not state["choice"]
-                and (not m["events"] or "turn" not in m["events"][-1])
-                and e["kind"] != "Push-out"
-            ):
+            # Turn order names the shooter. A shirt can be misread, so it only gives a warning.
+            # The one exception is who breaks first, when the operator left that to the camera.
+            if not m["events"] and m.get("auto_break", False):
                 e["player"] = found[0]
             e["mismatch"] = found[0] != state["current"]
             e["source"] = ("Jersey " if "player" in e else "Turn order · ") + e["kit"]
@@ -464,10 +511,24 @@ def camera_event(m, e):
         else:
             entries.pop(e["entry"], None)
     else:
+        if placed(m, e):
+            calls.pop(index)
+            persist(m)
+            access.record(m["key"], "placed", time=e.get("time"))
+            return
         if m.get("push_pending"):
             e["kind"], m["push_pending"] = "Push-out", False
         calls[index] = e
     persist(m)
+
+
+def placed(m, e):
+    """With ball in hand, only the cue ball moved: a player put it somewhere. That is not a shot."""
+    return (
+        set(e.get("paths", {})) == {"cue_ball"}
+        and not (e.get("pots") or e.get("scratch") or e.get("edge") or e.get("lost"))
+        and forecast(m)[0]["hand"]
+    )
 
 
 def fingerprint(name):
@@ -706,7 +767,7 @@ def public_score():
             # Matches from an older desk can still hold open or unreviewed camera calls.
             rows = [r for r in p["shots"] if not r.get("capture_id") and not r["review"]]
             keep = ("score", "rack", "phase", "winner", "current", "remaining", "hand", "stats",
-                    "simulation", "revision")
+                    "simulation", "revision", "race_to")
             person = ("name", "nickname", "team", "nationality", "photo", "kit", "identifier")
             shown = {k: p.get(k) for k in keep} | dict(
                 venue=m.get("venue", ""),
@@ -728,21 +789,7 @@ def public_score():
 def state():
     with lock:
         m = load(request.args.get("id"))
-        history = []
-        for path in sorted(
-            STORE.glob("?" * 32 + ".json"),
-            key=lambda p: p.stat().st_mtime,
-            reverse=True,
-        ):
-            old = read(path, {})
-            history.append(
-                dict(
-                    key=path.stem,
-                    label=old["date"]
-                    + " · "
-                    + " / ".join(p["name"] for p in old["players"]),
-                )
-            )
+        history, damaged = matches()
         info = {
             k: v
             for k, v in session.items()
@@ -763,6 +810,7 @@ def state():
             kits=list(session["crops"]),
             profiles=read(STORE / "profiles.json", []),
             history=history,
+            damaged=damaged,
             match=public(m) if m else None,
         )
 
@@ -961,7 +1009,7 @@ def act(d, op):
             if op == "stop":
                 stop.set()
                 return jsonify(ok=True)
-            if op in ("look", "scan", "start", "resume", "diagnostic"):
+            if op in ("look", "scan", "start", "resume", "diagnostic", "reopen"):
                 if session["running"]:
                     raise ValueError("Stop the active feed first")
                 if found["busy"]:
@@ -974,6 +1022,13 @@ def act(d, op):
                 found.clear()
                 found.update(busy=True, live=live, items=[])
                 threading.Thread(target=look, args=(live,), daemon=True, name="look").start()
+                return jsonify(ok=True)
+            if op == "reopen":
+                if not any(h["key"] == d.get("id") and h["open"] for h in matches()[0]):
+                    raise ValueError("Choose a match that is not finished")
+                save(STORE / "current.json", d["id"])
+                session.clear()
+                session.update(running=False, status="Ready", crops={})
                 return jsonify(ok=True)
             if op in ("scan", "start", "resume", "diagnostic"):
                 if g.network and d.get("sources") == ["vdo"]:
@@ -1014,6 +1069,9 @@ def act(d, op):
                         for row in d["players"]
                     ):
                         raise ValueError("Select or name every player before locking")
+                    race = d.get("race_to", RACE)
+                    if type(race) is not int or not 1 <= race <= LONGEST_RACE:
+                        raise ValueError(f"Choose a race from 1 to {LONGEST_RACE} racks")
                     armed = bool(
                         d.get("arm") and cfg["sources"] and d.get("break_start", True)
                     )
@@ -1030,6 +1088,7 @@ def act(d, op):
                         locked_at=datetime.now().isoformat(timespec="seconds"),
                         phase="waiting" if armed else "playing",
                         armed=armed,
+                        race_to=race,
                         events=[],
                         edits=[],
                         break_start=d.get("break_start", True),
@@ -1353,7 +1412,7 @@ def excel(key):
                 locked_at=m.get("locked_at"),
                 venue=m.get("venue"),
                 table=m.get("table"),
-                race_to=13,
+                race_to=s["race_to"],
                 team_A=s["score"][0],
                 team_B=s["score"][1],
                 winner="AB"[s["winner"]] if s["winner"] is not None else "In progress",
@@ -1504,8 +1563,8 @@ def career(pid):
     with lock:
         history = []
         for path in sorted(STORE.glob("?" * 32 + ".json"), reverse=True):
-            m = read(path, {})
-            for i, p in enumerate(m["players"]):
+            m = stored(path)
+            for i, p in enumerate(m["players"] if m else ()):
                 if p["id"] == pid:
                     state = score(m)
                     history.append(

@@ -226,10 +226,11 @@ def test_assignment_control_and_camera_review(client, monkeypatch):
     desk.camera_event(m, dict(finish, capture_id="two", first=2, pots=[2], time=5))
     confirm("two")
     m = desk.load()
-    assert desk.score(m)["shots"][-1]["player"] == "B"
+    last = desk.score(m)["shots"][-1]
+    assert last["player"] == "A" and last["source"] == "Turn order · yellow"  # the shirt only warns
     desk.camera_event(m, dict(start, capture_id="three", time=9))
     s = desk.score(desk.load())
-    assert len(s["shots"]) == 2 and s["current"] == 1
+    assert len(s["shots"]) == 2 and s["current"] == 0
     assert (
         action("shot", key=key, resolve="three", kind="Scratch", pots=[9]).status_code
         == 200

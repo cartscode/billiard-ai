@@ -1,5 +1,7 @@
 # 9-ball AI on Windows
 
+[Start the repository-only AI audit](docs/ai/03-SBA-v1.1-Update.md) · [Evidence, limits and focused tests](docs/ai/evidence-map.md)
+
 ## Sharks Arena player review v3
 
 The [v3 setup and evaluation guide](results/arena-paired.md) covers the separate replay tool for lime and yellow jerseys in the angled arena recording. It flags possible aiming poses for manual review and leaves scores and the dashboard detector unchanged. Keep the YOLO26n base identified in [the crop metrics](results/arena-crops.json) at the project root.

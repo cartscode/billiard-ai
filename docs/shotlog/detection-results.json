@@ -1,0 +1,172 @@
+{
+  "base_commit": "49bbc32a15112591a9212b8075f5c14250cfce60",
+  "status": "offline evaluation only, no promotion",
+  "machine": "RTX 4060 Laptop GPU",
+  "run_date_local": "2026-12-31",
+  "weights_sha256": {
+    "models/9ball-light.pt": "4eac657ea6e1885718d9f09d8b1400a0f2888bff403f0ae824f4e0e8cc58cf56",
+    "models/yellow-light.pt": "0db215ff08c40d37e0e2687975f620844a1379abfc3609ee956ce1e81ca4652f",
+    "models/arena-stance.pt": "9fda1edf2c7242c30eadeeb54dd4f92850e87523cc4950c303771732d680938b",
+    "yolo26n.pt": "9b09cc8bf347f0fc8a5f7657480587f25db09b34bf33b0652110fb03a8ad4fef",
+    "local/cycle-1.pt": "4b283283599e9f3d8164de0d7bd3960d6990305ce1f5666c0b8ab9c7a0f9eaa8",
+    "local/cycle-2.pt": "871cd44734a5a4c8d25c901a637f2262be1e04586b0cd2615f49f25a1bf5801e",
+    "local/cycle-3.pt": "d6a6e72a2f7d3732bcbcc6773ac5520c7cbcd296e11f05056105c264a49d0bdd"
+  },
+  "people": [
+    {
+      "split": "val",
+      "frames": 83,
+      "players": 162,
+      "other": 15,
+      "iou": 0.5,
+      "before": {
+        "player": 158,
+        "other": 8,
+        "unmatched": 5
+      },
+      "after": {
+        "player": 158,
+        "other": 2,
+        "unmatched": 5
+      }
+    },
+    {
+      "split": "test",
+      "frames": 167,
+      "players": 311,
+      "other": 23,
+      "iou": 0.5,
+      "before": {
+        "player": 298,
+        "other": 20,
+        "unmatched": 20
+      },
+      "after": {
+        "player": 298,
+        "other": 2,
+        "unmatched": 20
+      }
+    }
+  ],
+  "balls_test": {
+    "models": [
+      "default",
+      "cycle-3"
+    ],
+    "frames": 110,
+    "iou": 0.5,
+    "active_balls": {
+      "right": 780,
+      "wrong": 0,
+      "missed": 1,
+      "extra": 0,
+      "exact_count_frames": 109,
+      "perfect_frames": 109
+    },
+    "pockets": {
+      "matched": 655,
+      "annotated": 657,
+      "predicted": 655,
+      "six_matched_frames": 105
+    },
+    "median_ms_after_first": {
+      "default": 81.2,
+      "cycle_3": 79.8
+    }
+  },
+  "stripe_trial": {
+    "seed": 42,
+    "steps_per_cycle": 200,
+    "learning_rates": [
+      0.0001,
+      0.00005,
+      0.000025
+    ],
+    "train_frames": 194,
+    "valid_frames": 47,
+    "train_crops": [
+      72,
+      188
+    ],
+    "valid_crops": [
+      30,
+      46
+    ],
+    "order": [
+      "baseline",
+      "cycle-1",
+      "cycle-2",
+      "cycle-3"
+    ],
+    "crop_errors": {
+      "normal": [
+        0,
+        0,
+        1,
+        0
+      ],
+      "dim": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "bright": [
+        0,
+        0,
+        2,
+        1
+      ],
+      "warm": [
+        0,
+        0,
+        2,
+        0
+      ],
+      "cool": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "blurred": [
+        7,
+        7,
+        1,
+        1
+      ],
+      "noisy": [
+        10,
+        2,
+        25,
+        15
+      ]
+    },
+    "full_pipeline_perfect_frames": {
+      "normal": [
+        47,
+        47,
+        null,
+        47
+      ],
+      "blurred": [
+        45,
+        42,
+        null,
+        46
+      ],
+      "cool": [
+        46,
+        46,
+        null,
+        46
+      ],
+      "noisy": [
+        47,
+        47,
+        null,
+        47
+      ]
+    }
+  }
+}

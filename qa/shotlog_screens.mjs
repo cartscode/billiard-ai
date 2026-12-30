@@ -53,8 +53,13 @@ try {
   check((await text('#boxes')).includes('Ana <b>'), 'the picture names the people it knows, and markup in a name stays text')
   await shot('2-shirts')
   // the practice film from its beginning: Start logging alone would go on where the picture is
-  await click('Stop'); await until(async () => !(await get('/state')).running, 'the stop'); await page.locator('#begin2').click()
-  await until(async () => (await get('/state')).phase === 'playing', 'logging')
+  await click('Stop')
+  await until(async () => !(await get('/state')).running && await page.locator('#stop').isHidden(), 'the stop')
+  await page.locator('#begin2').click()
+  if (!await until(async () => (await get('/state')).phase === 'playing', 'logging', 10)) {
+    const state = await get('/state')
+    throw Error([state.status, state.phase, state.problem, await text('#problem')].join(' '))
+  }
   check(await until(() => page.locator('#setup').isHidden(), 'the setup to close', 5), 'setup makes room when logging starts')
   await until(async () => await page.locator('#live img').evaluate(i => i.naturalWidth > 1000), 'the picture')
   await until(async () => (await get('/state')).current, 'a running shot')
@@ -64,6 +69,10 @@ try {
   // sections move while the match runs
   const box = async id => page.locator('#' + id).boundingBox()
   const places = () => page.evaluate(() => [...document.querySelectorAll('.card')].map(c => c.id + c.style.cssText).join())
+  check(await page.locator('#stats').isHidden(), 'statistics start out of the way')
+  await page.locator('#sections summary').click()
+  await page.locator('#sectionList input[value=stats]').check()
+  await page.locator('#sections summary').click()
   const before = await box('stats'), log = await box('log')
   await page.mouse.move(before.x + 20, before.y + 20); await page.mouse.down(); await page.mouse.move(before.x + 20, before.y - 200, { steps: 6 }); await page.mouse.up()
   check((await box('stats')).y < before.y - 100, 'a section can be dragged')
@@ -81,7 +90,10 @@ try {
   check((await places()) === kept, 'the arrangement is kept')
   await click('Sections').catch(() => page.locator('#sections summary').click())
   await page.locator('#sectionList input[value=stats]').uncheck(); check(await page.locator('#stats').isHidden(), 'a section can be hidden')
-  await click('Reset layout'); check(await page.locator('#stats').isVisible() && apart(await all()), 'the layout can be reset')
+  await click('Reset layout')
+  check(await page.locator('#stats').isHidden(), 'reset restores the detection-first layout')
+  await page.locator('#sectionList input[value=stats]').check()
+  check(await page.locator('#stats').isVisible() && apart(await all()), 'the layout can be reset')
   await page.locator('#sections summary').click()
 
   await until(async () => (await get('/state')).revision?.startsWith('5'), 'five shots')

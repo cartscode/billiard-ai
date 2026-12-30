@@ -12,6 +12,15 @@ from scripts.in_play import in_play
 
 
 class DetectionTests(unittest.TestCase):
+    @patch("scripts.detector.YOLO")
+    def test_screen_copy_cannot_suppress_the_table_ball(self, yolo):
+        frame = np.zeros((100, 200, 3), dtype=np.uint8)
+        boxes = torch.tensor([[10, 30, 30, 50, .99, 2], [140, 30, 160, 50, .73, 2]])
+        yolo.return_value.predict.return_value = [Results(frame, "frame", {2: "3_ball"}, boxes=boxes)]
+        model = Detector(device="cpu")
+        model.outside = lambda box: box[0] > .5
+        assert model.predict(frame).boxes.xyxy.tolist() == [[140, 30, 160, 50]]
+
     def test_pocket_center_rule(self):
         rows = [[10, .5, .5, .10, .20], [3, .51, .51, .02, .03],
                 [4, .54, .58, .02, .03], [5, .56, .5, .02, .03]]

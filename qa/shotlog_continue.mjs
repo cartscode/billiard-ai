@@ -34,6 +34,8 @@ try {
   await page.locator('#operator').fill('Robin'); await click('Use these players'); await click('Show the picture')
   await until(async () => await page.locator('#boxes button').count() >= 2, 'boxes'); check(await step() === 'Check the picture', 'the page says where the match is')
   const session = (await get('/state')).session
+  await until(async () => /Camera · \d+ balls.*6\/6 pockets/.test(await text('#cameraCount')), 'camera inventory during preview', 5)
+  check(await page.locator('#cameraCount').isVisible(), 'the preview shows camera counts separately from the log')
 
   // a screen, first as a rectangle, then by its corners
   await click('Mark an area'); await page.locator('#people').scrollIntoViewIfNeeded(); let pic = await page.locator('#people').boundingBox()

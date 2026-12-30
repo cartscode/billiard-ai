@@ -3,6 +3,17 @@ const $ = s => document.querySelector(s)
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';')
 const clock = t => t == null ? '–' : `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
 const ball = (n, down) => `<span class="ball b${n}${down ? ' down' : ''}">${n}</span>`
+function cameraCount(d) {
+  if (!d) return ''
+  const names = ids => ids.map(n => n || 'cue').join(', ')
+  const checks = []
+  if (d.uncertain.length) checks.push('Check 1 and 9')
+  if (d.missing.length) checks.push('Out of view: ' + names(d.missing))
+  if (d.extra.length) checks.push('Seen outside log: ' + names(d.extra))
+  if (d.pockets !== 6) checks.push('Check table view')
+  const count = d.visible.length
+  return `<p id="cameraCount" class="${checks.length ? 'warn' : 'soft'}" style="text-align:center">Camera · ${count} ball${count === 1 ? '' : 's'}${d.visible.includes(0) ? ' including cue' : ' · cue unseen'} · ${d.pockets}/6 pockets${checks.length ? '<br>' + esc(checks.join(' · ')) : ''}</p>`
+}
 const POCKET = { top_left: 'top left', top_middle: 'top middle', top_right: 'top right', bottom_left: 'bottom left', bottom_middle: 'bottom middle', bottom_right: 'bottom right' }
 const COLOURS = ['red', 'orange', 'yellow', 'lime', 'green', 'blue', 'purple', 'pink', 'black', 'gray', 'white']
 let operator = ''
@@ -44,11 +55,12 @@ async function act(work) {
 const CARDS = { live: 'Live view', score: 'Score', check: 'To check', log: 'Shot log', stats: 'Statistics', replay: 'Replay', seen: 'Recognition details', fixes: 'Correction log' }
 const START = { live: [0, 0, 7, 9], score: [7, 0, 5, 6], check: [7, 6, 5, 5], log: [0, 9, 7, 9], stats: [7, 11, 5, 5], replay: [7, 16, 5, 7], seen: [0, 18, 7, 10], fixes: [0, 23, 12, 7] }
 const COLS = 12, ROW = 48, GAP = 12
-let layout = structuredClone(START), hidden = ['seen']
+const hiddenByDefault = ['seen', 'stats']
+let layout = structuredClone(START), hidden = [...hiddenByDefault]
 try {
   const kept = JSON.parse(localStorage.shotlogLayout)
   for (const k in START) if (kept.at[k]?.length === 4 && kept.at[k].every(Number.isInteger)) layout[k] = kept.at[k]
-  hidden = [...kept.hidden.filter(k => k in START), ...Object.keys(START).filter(k => !kept.at[k] && k === 'seen')]
+  hidden = [...kept.hidden.filter(k => k in START), ...hiddenByDefault.filter(k => !kept.at[k])]
 } catch { /* first visit */ }
 const box = id => document.getElementById(id)
 const hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
@@ -110,9 +122,9 @@ function menu() {
   $('#sectionList').innerHTML = Object.entries(CARDS).map(([k, n]) => `<label><input type="checkbox" value="${k}" ${hidden.includes(k) ? '' : 'checked'}>${n}</label>`).join('') + '<button id="resetLayout">Reset layout</button>'
 }
 $('#sectionList').addEventListener('change', e => { const k = e.target.value; hidden = e.target.checked ? hidden.filter(h => h !== k) : [...hidden, k]; settle(k); place(); keep() })
-$('#sectionList').addEventListener('click', e => { if (e.target.id === 'resetLayout') { layout = structuredClone(START); hidden = ['seen']; menu(); place(); keep() } })
+$('#sectionList').addEventListener('click', e => { if (e.target.id === 'resetLayout') { layout = structuredClone(START); hidden = [...hiddenByDefault]; menu(); settle(); place(); keep() } })
 new ResizeObserver(place).observe($('#grid'))
-menu(); place()
+menu(); settle(); place()
 const body = id => box(id).querySelector('.body'), extra = id => box(id).querySelector('.extra')
 /** Only touch the page when something changed, so clicks and typing are never interrupted. */
 function draw(where, html) { if (where.shown !== html) { where.shown = html; where.innerHTML = html; return true } }
@@ -198,7 +210,8 @@ function show() {
   const down = [1, 2, 3, 4, 5, 6, 7, 8, 9].filter(n => !M.remaining.includes(n)), next = M.next == null ? '' : M.players[M.next].name
   draw(body('score'), `${openingCard()}${rackCard()}<div class="score">${[0, 1].map(k => `<div class="${M.next != null && M.next % 2 === k ? 'next' : ''}"><span>${esc(team(k))}</span><b>${M.score[k]}</b></div>`).join(`<div class="soft">Rack ${rackNow()}<br>Race to ${M.race}</div>`)}</div>
     <p id="stage" style="text-align:center" class="soft">${RACK_STAGE[S.stage] || ''} · ${many(M.racks[rackNow() - 1].shots)} in this rack</p>
-    <div class="balls" style="justify-content:center;margin:10px 0" aria-label="Balls on the table: ${M.remaining.join(', ')}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => ball(n, down.includes(n))).join('')}</div>
+    <div class="balls" style="justify-content:center;margin:10px 0" aria-label="Balls in log: ${M.remaining.join(', ')}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => ball(n, down.includes(n))).join('')}</div>
+    ${live ? cameraCount(S.inventory) : ''}
     <p class="soft" style="text-align:center">${M.winner != null ? `${esc(team(M.winner))} won` : next ? `Expected next: ${esc(next)}${M.next_sure ? '' : ' (not certain)'}` : 'Next player not known yet'}</p>
     `)
 
@@ -566,7 +579,12 @@ $('#setup').addEventListener('click', e => {
 })
 $('#setupButton').onclick = () => openSetup()
 $('#startLog').onclick = () => act(startLogging)
-$('#stop').onclick = () => act(async () => { await api('/capture/stop', {}); await refresh(); if (!$('#setup').hidden) paintSetup() })
+$('#stop').onclick = async () => {
+  if (busy) return
+  $('#setup').inert = true
+  try { await act(async () => { await api('/capture/stop', {}); await refresh(); if (!$('#setup').hidden) paintSetup() }) }
+  finally { $('#setup').inert = false }
+}
 $('#pause').onclick = () => act(() => api('/capture/pause', { on: S.mode !== 'paused' }))
 $('#hold').onclick = () => act(() => api('/capture/freeze', { on: !S.frozen }))
 $('#rack').onclick = () => act(() => api('/rack', {}))

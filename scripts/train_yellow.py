@@ -7,7 +7,10 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 
-from yellow import crop, network, tensor
+if __package__:
+    from .yellow import crop, network, tensor
+else:
+    from yellow import crop, network, tensor
 
 
 def samples(folder, device):

@@ -70,11 +70,11 @@ def test_a_practice_rack_is_logged_with_the_right_players(app, web):
     m = play(app, web)
     shots = get(web, f"/matches/{m}")["shots"]
     assert [(s["name"], s["result"], [p["ball"] for p in s["pots"]]) for s in shots] == [
-        ("Ana", "pot", [1]), ("Ana", "miss", []), ("Ben", "pot", [2]), (None, "miss", []), ("Ana", "pot", [9])]
-    assert shots[3]["suggested"] == 1 and shots[3]["check"][0].startswith("Who played?")
+        ("Ana", "pot", [1]), ("Ana", "miss", []), ("Ben", "pot", [2]), ("Ben", "miss", []), ("Ana", "pot", [9])]
+    assert shots[3]["who"]["code"] == "turn" and not shots[3]["check"]
     assert [s["break"] for s in shots] == [True, False, False, False, False]
     view = get(web, f"/matches/{m}")
-    assert view["score"] == [0, 0] and view["waiting_racks"] == [1] and view["to_check"] == 1
+    assert view["score"] == [0, 0] and view["waiting_racks"] == [1] and view["to_check"] == 0
     assert post(web, f"/matches/{m}/rack", dict(action="close", winner=0, shot=shots[-1]["id"]))["score"] == [1, 0]
     assert app.live.config["phase"] == "break"  # nothing is logged while the balls are racked
     assert get(web, "/state")["shirts"]["method"] == "taught"

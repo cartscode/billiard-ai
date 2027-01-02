@@ -160,3 +160,28 @@ def test_a_taught_person_is_followed_for_more_samples():
     assert s.people[0]["shirt"] is None or s.people[0]["shirt"] == 0
     with pytest.raises(ValueError):
         s.teach(999, 0)
+
+
+def test_memory_expires_and_is_not_transferred_to_another_shirt():
+    from shotlog.shooter import Tracks
+    tracks = Tracks()
+    def see(t, votes, crop=False):
+        return tracks.update([dict(box=BOX, votes=votes, aim=0, crop=crop)], t)[0]
+    red, blue, hidden = [0, 1, 0], [0, 0, 1], [1, 0, 0]
+    see(0, red)
+    original = see(0.2, red)
+    assert see(1, hidden, True)["identity"] == 1
+    assert "identity" not in see(2.3, hidden, True)
+    see(3, red)
+    known = see(3.2, red)
+    assert see(5.5, red)["track"] == known["track"]
+    assert see(5.6, blue)["track"] != known["track"]
+
+
+def test_verified_shot_can_be_learned_after_all_positions_are_full():
+    shirts = Shirts(2)
+    for i in range(4):
+        shirts.teach(0, [i], i)
+    shirts.teach(0, [9], "shot 1")
+    shirts.teach(0, [9], "shot 1")
+    assert len(shirts.rows[0]) == 5

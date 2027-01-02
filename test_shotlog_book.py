@@ -243,3 +243,27 @@ def test_the_camera_and_the_page_can_read_at_the_same_time(book):
 
     with ThreadPoolExecutor(6) as pool:
         assert all(pool.map(read, range(6)))
+
+
+def test_estimates_follow_the_break_pots_misses_and_corrections(book):
+    m = new(book, first=0)
+    camera(book, m, None, [1])
+    assert book.view(m)["next"] == 0
+    camera(book, m, None, [2], who={"lean": 0})
+    assert last(book, m)["estimate_reason"] == "successful break + camera evidence"
+    camera(book, m, None)
+    miss = last(book, m)
+    assert miss["suggested"] == 0 and miss["estimate_reason"] == "previous pot"
+    camera(book, m, None, [3])
+    assert last(book, m)["suggested"] == 1 and book.view(m)["next"] == 1
+    book.edit(miss["id"], {"pots": [{"ball": 4, "pocket": None}]})
+    assert last(book, m)["suggested"] == 0
+    assert book.view(m)["unknown_shots"] == 4
+
+
+def test_dry_break_and_scratch_pass_turn(book):
+    m = new(book, first=0)
+    camera(book, m, 0)
+    camera(book, m, None, [1], scratch=True)
+    assert last(book, m)["estimate_reason"] == "dry break"
+    assert last(book, m)["suggested"] == 1 and book.view(m)["next"] == 0

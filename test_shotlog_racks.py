@@ -518,3 +518,117 @@ def test_a_locked_log_does_not_stop_the_camera(app, web, monkeypatch):
     monkeypatch.setattr(app.book, "close_rack", real)
     show(app, near(RACK), 16, 1)
     assert web(f"/matches/{m}")["rack"] == 2 and web("/state")["problem"] == ""
+
+
+def test_placement_during_racking_and_real_break(app, web):
+    logging(app, web, first=0)
+    positions = {"cue_ball": [.7893, .5689], "8_ball": [.3469, .5148], "9_ball": [.3341, .5033],
+                 "1_ball": [.3589, .503], "2_ball": [.309, .5046], "3_ball": [.3216, .5163],
+                 "7_ball": [.3466, .4906], "5_ball": [.3342, .4788], "4_ball": [.3215, .4915], "6_ball": [.3348, .5292]}
+    event = finished("place", 412.6, first=None)
+    event.update(rest=positions, paths={"cue_ball": [[412.7,.7274,.5449],[412.8,.6975,.5339],[412.9,.6762,.5225],[413,.664,.5129]],
+                                        "6_ball": [[413.1,.3338,.5046],[413.2,.3345,.5291]]})
+    app.live.record(event)
+    assert not web("/state")["match"]["shots"]
+    app.live.record(finished("break", 421.5, [1]))
+    assert web("/state")["match"]["shots"][0]["break"]
+
+
+def test_hand_placement_preserves_turn_and_clean_miss_counts(app, web):
+    logging(app, web, first=0)
+    app.live.record(finished("scratch", 1, scratch=True))
+    assert web("/state")["detection"]["hand"]
+    event = finished("put", 6, first=None, moved=False)
+    event["rest"] = {"cue_ball": [.3,.5], "2_ball": [.8,.4]}
+    event["paths"]["cue_ball"] = [[6,.33,.5],[6.1,.36,.5]]
+    app.live.record(event)
+    assert web("/state")["match"]["next"] == 1
+    app.live.record(event | dict(capture_id="miss", aim=1, time=10))
+    state = web("/state")
+    assert not state["detection"]["hand"] and state["match"]["next"] == 0
+    assert len(state["match"]["shots"]) == 2
+
+
+def test_manual_detection_and_false_shot_undo(app, web):
+    m = logging(app, web, first=0)
+    for mode in ("hand", "rack"):
+        web("/detection", dict(mode=mode))
+        app.live.record(finished(mode, 2))
+        assert not web("/state")["match"]["shots"]
+    web("/detection", dict(mode="ready"))
+    app.live.record(finished("false", 4, first=None, moved=False))
+    state = web("/state")
+    assert state["detection"]["mode"] == "auto"
+    shot = state["match"]["shots"][0]["id"]
+    web(f"/shots/{shot}/false", {})
+    state = web("/state")
+    assert state["detection"]["examples"] == 1 and not state["match"]["shots"]
+    web(f"/matches/{m}/undo", {})
+    state = web("/state")
+    assert state["detection"]["examples"] == 0 and len(state["match"]["shots"]) == 1
+
+
+def test_smart_review_preserves_turn_and_learns_across_matches(app, web):
+    m = logging(app, web, first=0)
+    app.live.record(finished("first", 10, [1]))
+    before = web("/state")["match"]
+    event = finished("six", 189.3, moved=False, first=None)
+    event["rest"] = {"cue_ball": [.7226, .7417], "2_ball": [.1, .5]}
+    event["paths"]["cue_ball"] = [[189.4,.7711,.6499],[189.5,.7786,.6236],
+                                  [189.6,.7821,.6043],[189.7,.7837,.5916],[189.9,.7861,.579]]
+    app.live.record(event)
+    after = web("/state")["match"]
+    for field in ("next", "score", "stats", "shots", "racks", "remaining"):
+        assert after[field] == before[field]
+    shot = after["movements"][0]["id"]
+    assert web(f"/shots/{shot}")["paths"] == event["paths"]
+    web(f"/movements/{shot}", dict(decision="valid"))
+    assert web("/state")["match"]["next"] == 1
+    web(f"/movements/{shot}", dict(decision="placement"), code=400)
+    web(f"/matches/{m}/undo", {})
+    web(f"/movements/{shot}", dict(decision="placement"))
+    assert not web("/state")["match"]["movements"]
+    logging(app, web, first=0)
+    assert web("/state")["detection"]["examples"] == 1
+    app.live.record(finished("first2", 10, [1]))
+    app.live.record(event | dict(capture_id="repeat"))
+    assert not web("/state")["match"]["movements"]
+    web("/placement/reset", dict(confirm=True))
+    assert not web("/state")["detection"]["examples"]
+
+
+def test_local_glove_and_cue_tip_evidence():
+    import cv2
+    import numpy as np
+    from shotlog.placement import CueWatch
+    watch = CueWatch()
+    blank = np.full((240, 400, 3), (100, 120, 90), np.uint8)
+    dets = [{"class":"cue_ball", "bbox":[.485,.475,.515,.525]}]
+    watch.observe(blank, dets, 1)
+    assert watch.hand_at < 0
+    hand = blank.copy()
+    cv2.rectangle(hand,(208,110),(230,130),(220,220,220),-1)
+    watch.observe(hand,dets,2)
+    assert watch.hand_at == 2
+    for t, x in [(3,180),(3.1,192)]:
+        frame = blank.copy()
+        cv2.line(frame,(130,120),(x,120),(20,20,20),3)
+        watch.observe(frame,dets,t)
+    assert watch.strike_at == 3.1
+
+
+def test_pickup_without_previous_foul_and_settling(app, web):
+    logging(app, web, first=1)
+    def see(t, balls):
+        app.live.observe_cue(dict(t=t, balls=balls, ready=True, pockets=6))
+    see(0, [(0, .2, .4)])
+    app.live.overlap_at = .15
+    see(.2, [])
+    assert app.live.placing
+    see(.5, [(0, .55, .6)])
+    assert app.live.pickup_at == .5
+    see(.6, [(0, .55, .6)])
+    see(1.2, [(0, .55, .6)])
+    assert not app.live.placing
+    state = web("/state")["match"]
+    assert state["next"] == 1 and not state["shots"]

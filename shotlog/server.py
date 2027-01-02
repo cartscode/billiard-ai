@@ -67,6 +67,8 @@ def create(data, videos, profiles=None, practice=False, model=APPROVED):
     shirts_file, saving = data / "shirts.json", threading.Lock()
 
     def keep_shirts():
+        if live.match:
+            live.profiles.save(live.players, live.group, live.shooter.shirts)
         rows = json.dumps(dict(match=live.match, shirts=live.shooter.shirts.dump()))
         part = shirts_file.with_suffix(".tmp")
         with saving:
@@ -121,8 +123,11 @@ def create(data, videos, profiles=None, practice=False, model=APPROVED):
 
     def after_change(match):
         with live.lock:
-            if match == live.match and live.config:
-                live.refresh()
+            if match == live.match:
+                if live.config:
+                    live.refresh()
+                else:
+                    live.examples = book.false_examples()
         return jsonify(book.view(match))
 
     # ------------------------------------------------------------ page
@@ -201,7 +206,9 @@ def create(data, videos, profiles=None, practice=False, model=APPROVED):
         action, winner, shot, sure = d.get("action"), d.get("winner"), d.get("shot"), d.get("sure") is True
         if shot is not None and (type(shot) is not int or book.match_of(shot) != key):
             raise ValueError("Unknown shot")
-        if action == "close":
+        if action == "auto_score" and shot is not None:
+            book.auto_score(key, shot)
+        elif action == "close":
             book.close_rack(key, winner, shot, sure)
         elif action == "reject":
             book.reject_rack(key, shot, sure)
@@ -244,7 +251,48 @@ def create(data, videos, profiles=None, practice=False, model=APPROVED):
     def edit(shot):
         d = body()
         sure = d.pop("sure", False) is True
-        return after_change(book.edit(shot, d, sure))
+        automatic = d.pop("automatic", False) is True
+        return after_change(book.edit(shot, d, sure, automatic=automatic))
+
+    @app.post("/api/v1/shots/<int:shot>/safety")
+    def safety(shot):
+        d = body()
+        with live.lock:
+            if book.match_of(shot) != live.match:
+                raise ValueError("Choose a shot from the open match")
+            return after_change(book.mark_safety(shot, d.get("result"), d.get("automatic") is True))
+
+    @app.post("/api/v1/movements/<int:shot>")
+    def resolve_motion(shot):
+        decision = body().get("decision")
+        if decision not in ("valid", "placement"):
+            raise ValueError("Choose Ball placement or Valid shot")
+        with live.lock:
+            book.resolve_motion(live.match, shot, decision == "valid")
+            return after_change(live.match)
+
+    @app.post("/api/v1/placement/reset")
+    def reset_placement():
+        if body().get("confirm") is not True:
+            raise ValueError("Confirm reset of placement examples")
+        with live.lock:
+            book.reset_examples()
+            live.examples = []
+        return jsonify(ok=True)
+
+    @app.post("/api/v1/detection")
+    def detection():
+        live.detection(body().get("mode"))
+        return jsonify(ok=True)
+
+    @app.post("/api/v1/shots/<int:shot>/false")
+    def false_shot(shot):
+        with live.lock:
+            if book.match_of(shot) != live.match or not any(
+                s["id"] == shot and s["source"] == "camera" for s in book.view(live.match)["shots"]
+            ):
+                raise ValueError("Choose a camera shot in the open match")
+            return after_change(book.edit(shot, {"deleted": True}, body().get("sure") is True, kind="false_shot"))
 
     @app.post("/api/v1/shots/<int:shot>/learn")
     def learn(shot):
@@ -315,7 +363,8 @@ def create(data, videos, profiles=None, practice=False, model=APPROVED):
                 raise ValueError("Unknown recording")
             source["sources"] = [str(videos / s) for s in chosen]
         if phase == "playing" and not source["live"]:
-            logged = [s["time"] for s in book.view(live.match)["shots"] if s["source"] == "camera"]
+            view = book.view(live.match)
+            logged = [s["time"] for s in view["shots"] if s["source"] == "camera"] + [s["time"] for s in view["movements"]]
             if logged and max(logged) >= source["start"]:
                 raise ValueError(f"This match already has camera shots up to {max(logged):.0f} seconds. "
                                  "Start later than that, or begin a new match.")
@@ -326,6 +375,50 @@ def create(data, videos, profiles=None, practice=False, model=APPROVED):
     def stop():
         live.stop()
         return jsonify(ok=True)
+
+    @app.post("/api/v1/shots/<int:shot>/fall")
+    def fall(shot):
+        data = body()
+        ball = data.get("ball")
+        if type(ball) is not int or not 0 <= ball <= 9 or data.get("decision") not in ("count","leave"):
+            raise ValueError("Choose a ball and a decision")
+        with live.lock:
+            if book.match_of(shot) != live.match:
+                raise ValueError("Open this match first")
+            book.delayed(live.match, shot, ball, decision=data["decision"], sure=data.get("sure") is True)
+            return after_change(live.match)
+
+    @app.post("/api/v1/samples")
+    def samples():
+        d = body()
+        g = d.get("group")
+        with live.lock, live.shooter.lock:
+            shirts = live.shooter.shirts
+            if not live.match or type(g) is not int or not 0 <= g < shirts.count or d.get("match") != live.match:
+                raise ValueError("Choose a shirt in the current match")
+            if "index" in d:
+                shirts.move_sample(g, d["index"], d.get("restore") is True)
+                live.shooter.auto_skip.add(g)
+                live.shooter.following.clear()
+                live.tested = (None,)
+                live.learned(True)
+            def sample(row, place):
+                return dict(place=place, weights=[round(float(x)**2, 3) for x in row])
+            return jsonify(active=[sample(*r) for r in zip(shirts.rows.get(g, []), shirts.spots.get(g, []))],
+                           isolated=[sample(*r) for r in shirts.isolated.get(g, [])])
+
+    @app.post("/api/v1/recognition")
+    def recognition():
+        mode = body().get("mode")
+        if mode not in ("manual", "semi", "auto"):
+            raise ValueError("Choose a recognition mode")
+        with live.shooter.lock:
+            live.shooter.mode = live.profiles.mode = mode
+            live.shooter.following.clear()
+            live.shooter.auto_skip.clear()
+            with live.profiles.lock:
+                live.profiles.write()
+        return jsonify(mode=mode)
 
     @app.post("/api/v1/teach")
     def teach():

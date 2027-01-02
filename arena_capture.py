@@ -266,6 +266,7 @@ def run(config, stop, publish, record, scan=False):
     pace = Pace()
     labels = config.get("labels", {})
     phase = config.get("phase", "playing")
+    detection_epoch = config.get("detection_epoch", 0)
     config["phase"] = phase
 
     def rack_event(event, t):
@@ -450,7 +451,8 @@ def run(config, stop, publish, record, scan=False):
                 history.append((t, aim))
                 while history and t - history[0][0] > 3:
                     history.popleft()
-            if config["phase"] != phase:
+            if config["phase"] != phase or detection_epoch != config.get("detection_epoch", 0):
+                detection_epoch = config.get("detection_epoch", 0)
                 phase = config["phase"]
                 tracker = new_tracker()
                 trace = []
@@ -472,7 +474,7 @@ def run(config, stop, publish, record, scan=False):
                     )[1].tobytes()
                 if clean or not flags.get("players", True):
                     continue
-                color = (80, 240, 170) if kit == aim else (200, 175, 100)
+                color = person.get("color", (80, 240, 170) if kit == aim else (200, 175, 100))
                 cv2.rectangle(overlay, (l, u), (x, y), color, 3)
                 cv2.putText(
                     overlay,
@@ -480,7 +482,7 @@ def run(config, stop, publish, record, scan=False):
                     + (" aiming" if kit == aim else "")
                     + (
                         f" {max(person['kit_scores']):.0%}"
-                        if flags.get("confidence")
+                        if not person.get("turn_estimate") and (flags.get("confidence") or (recognise and person.get("shirt") is not None))
                         else ""
                     ),
                     (l, max(22, u - 6)),
@@ -514,8 +516,11 @@ def run(config, stop, publish, record, scan=False):
                     )
                 ]
                 if recognise:  # for the rack: where every ball lies in this picture
+                    if config.get("cue_watch") and phase == "playing" and not config.get("placement_pause"):
+                        config["cue_watch"].observe(frame, dets, t + config["start"])
                     config["table_now"] = dict(
                         t=t + config["start"], ready=ready, moving=bool(tracker.shot), pockets=sum(d["class"] == "pocket" for d in dets),
+                        mouths=[((a+c)/2, (b+d)/2) for a,b,c,d in (o["bbox"] for o in dets if o["class"] == "pocket")],
                         balls=[(NUMBER[d["class"]], (d["bbox"][0] + d["bbox"][2]) / 2, (d["bbox"][1] + d["bbox"][3]) / 2)
                                for d in dets if d["class"] in NUMBER])
                 if ready:
@@ -585,7 +590,7 @@ def run(config, stop, publish, record, scan=False):
                 # With only one of them left on the table there is nothing to mix up.
                 mix_up = doubt.reason if remaining is None or {1, 9} <= set(remaining) else None
                 counts["yellow_doubt"] = mix_up
-                scoring = phase == "playing" and not pace.slow and not lost
+                scoring = phase == "playing" and not pace.slow and not lost and not config.get("placement_pause")
                 if scoring:
                     seconds = t + config["start"]
                     for n in pot_watch.update(
@@ -711,7 +716,9 @@ def run(config, stop, publish, record, scan=False):
                                 aim=duration,
                                 kit=shooter,
                                 fallback=degraded,
-                                **({"rest": s["before"]} if recognise else {}),  # where the balls lay before the shot
+                                **({"rest": s["before"], "after": s["after"],
+                                    "table_pockets": [(x, y / tracker.cfg["aspect"]) for x, y in tracker.pockets]}
+                                   if recognise else {}),
                             )
                         )
                         # Apply the updated inventory to the same frame that ends the shot.
@@ -723,6 +730,10 @@ def run(config, stop, publish, record, scan=False):
                 main = overlay if len(pair) == 1 else frame.copy()
                 if not clean:
                     h, w = main.shape[:2]
+                    if (flags.get("shooting_lines") and config.get("safety_view") and not tracker.shot
+                            and phase == "playing" and not lost and not config.get("placement_pause")):
+                        from shotlog.safety import draw
+                        draw(main, config["safety_view"])
                     if flags.get("paths") and tracker.shot:
                         for n, points in tracker.shot["paths"].items():
                             if n in tracker.inside:

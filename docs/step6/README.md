@@ -87,6 +87,22 @@ Most of the rest stepped in too late to be seen clearly. Those shots stay open o
 `arena-crops.pt`, `arena-players.pt`, `arena-joint.pt` and `arena-shirts.npz` belong to older review tools. The match desk and the shot
 logger do not use them.
 
+## Three full test rounds
+
+Each round ran every test file, four browser checks (202 points), the 31 audit checks, 20 forced shutdowns, 1,500 simulated shots, 2,700 drawn
+strokes and the real stills in changed light. Round 1 ran before the second review, round 2 after its fixes, round 3 on a fresh copy of the code.
+
+| | Round 1 | Round 2 | Round 3 |
+|---|---:|---:|---:|
+| Automated tests passed / failed | 873 / 0 | 924 / 0 | 924 / 0 |
+| Confirmed shots lost in forced shutdowns | 0 of 95 | 0 of 104 | 0 of 79 |
+| Simulated shots: first ball hit right / wrong | 90.3 % / 9.3 % | 90.9 % / 8.5 % | 90.0 % / 9.4 % |
+| Drawn strokes: shooter in view named right | 1,809 of 1,882 | 1,775 of 1,864 | 1,797 of 1,882 |
+| Drawn strokes: wrong among named | 14 of 1,983 | 19 of 1,958 | 18 of 1,973 |
+
+Six tests in `test_arena_e2e.py` were skipped in every round. They need the two original match videos, which are not on this computer.
+The first ball hit is the weakest automatic answer, and this step did not change it. The operator confirms every shot before it counts.
+
 ## Repeat or go back
 
 `python scripts/train_light.py balls | yellow | people | shirts`, see the top of the file. The ball model took two rounds: 24 epochs from

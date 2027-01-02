@@ -1,8 +1,11 @@
-"""Fine-tune the ball model and the 1-or-9 check for other light. Writes new files only.
+"""Fine-tune the models for other light. Writes new files only.
 
 python scripts/train_light.py balls  --images DIR --valid DIR --weights models/9ball-racks.pt --out NEW_DIR
 python scripts/train_light.py yellow --images DIR --valid DIR --out NEW_DIR
-DIR holds images/ and labels/. Compare with scripts/score_light.py before using a result.
+python scripts/train_light.py people --images DIR --weights models/arena-stance.pt --out NEW_DIR
+python scripts/train_light.py shirts --images FRAMES_DIR --out NEW_DIR
+DIR holds images/ and labels/. For people it is the folder made by scripts/stance_ft/train.py, with arena.yaml.
+For shirts it holds the frames of scripts/arena_labels.csv as NUMBER.jpg. Compare with scripts/score_light.py before using a result.
 """
 
 import argparse
@@ -63,6 +66,56 @@ def balls(a):
         without_paths(a.out / "balls" / "weights" / name)
 
 
+def people(a):
+    """The posture model: idle, aiming, staff. Seen from the side only, because only such pictures are labelled."""
+    os.environ.update(YOLO_OFFLINE="true", YOLO_AUTOINSTALL="false", YOLO_CONFIG_DIR=str(a.out / "config"))
+    import torch
+    from ultralytics import YOLO
+    from ultralytics.data import augment
+
+    torch.set_num_threads(4)
+    rng = np.random.default_rng(42)
+
+    def apply_image(self, labels, params=None):
+        labels["img"] = relight(labels["img"], rng)
+        return labels
+
+    augment.RandomHSV.apply_image = apply_image
+    YOLO(str(a.weights)).train(data=str(a.images / "arena.yaml"), project=str(a.out.resolve()), name="people", imgsz=640, batch=8, nbs=16,
+                               workers=0, device=0, seed=42, cache="ram", patience=0, epochs=60, freeze=0, optimizer="AdamW", lr0=0.0003,
+                               lrf=0.05, cos_lr=True, warmup_epochs=1, warmup_bias_lr=0.0001, scale=0.35, translate=0.1, degrees=3,
+                               fliplr=0.5, mosaic=0.5, close_mosaic=15, erasing=0, plots=False, verbose=False, amp=True)
+    without_paths(a.out / "people" / "weights" / "best.pt")
+
+
+def shirts(frames, table, out, copies=16):
+    """Measure every reviewed person of the training part as seen, and in other light."""
+    import csv
+
+    import cv2
+
+    if __package__:
+        from .fit_jerseys import KITS, features
+    else:
+        from fit_jerseys import KITS, features
+    rng, x, y, images = np.random.default_rng(42), [], [], {}
+    with Path(table).open() as f:
+        rows = [r for r in csv.DictReader(f) if r["split"] == "train"]
+    for r in rows:
+        number, (l, t, right, b) = (int(r["frame"]) - 120) // 360, (int(r[k]) for k in ("left", "top", "right", "bottom"))
+        if number not in images:
+            images[number] = cv2.imread(str(Path(frames) / f"{number}.jpg"))
+        for copy in range(copies):
+            image = images[number]
+            if copy:
+                image = image.copy()
+                image[t:b, l:right] = relight(image[t:b, l:right], rng)
+            x.append(features(image, [l, t, right, b]))
+            y.append(KITS.index(r["kit"]))
+    x = np.array(x)
+    np.savez_compressed(out, x=x, y=np.array(y), scale=x.std(0).clip(0.01))
+
+
 def yellow(a):
     import cv2
     import torch
@@ -114,9 +167,9 @@ def yellow(a):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("part", choices=["balls", "yellow"])
+    p.add_argument("part", choices=["balls", "yellow", "people", "shirts"])
     p.add_argument("--images", type=Path, required=True)
-    p.add_argument("--valid", type=Path, required=True)
+    p.add_argument("--valid", type=Path)
     p.add_argument("--weights", type=Path)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--epochs", type=int, default=20)
@@ -125,7 +178,12 @@ if __name__ == "__main__":
     p.add_argument("--rate", type=float, default=0.0002)
     p.add_argument("--steps", type=int, default=1500)
     args = p.parse_args()
-    if args.part == "balls" and not (args.weights and args.weights.is_file()):
+    if args.part in ("balls", "people") and not (args.weights and args.weights.is_file()):
         p.error("Give the starting model with --weights")
+    if args.part in ("balls", "yellow") and not args.valid:
+        p.error("Give the validation pictures with --valid")
     args.out.mkdir(parents=True)  # stops if it exists, so nothing is overwritten
-    globals()[args.part](args)
+    if args.part == "shirts":
+        shirts(args.images, Path(__file__).with_name("arena_labels.csv"), args.out / "jerseys.npz")
+    else:
+        globals()[args.part](args)

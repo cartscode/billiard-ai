@@ -305,7 +305,9 @@ def run(config, stop, publish, record, scan=False):
     recognise = config.get("recognise")  # the shot logger brings its own way to tell players apart
     networked = not simulated and (scan or tuning["people"] == "on")
     watching = networked or bool(recognise)
-    stance = YOLO(str(config.get("stance_weights") or MODEL.with_name("arena-stance.pt"))) if networked else None
+    # Retrained on a side camera, where it is better. Above the table it was not, see docs/step6/README.md.
+    posture = MODEL.with_name("arena-stance.pt" if config.get("layout") == "overhead" else "arena-stance-side.pt")
+    stance = YOLO(str(config.get("stance_weights") or posture)) if networked else None
     head = Jerseys() if networked and MODEL.exists() and not recognise else None
     general = YOLO(str(MODEL.parents[1] / "yolo26n.pt")) if networked and (live or recognise) else None
     tracks = PlayerTracks()

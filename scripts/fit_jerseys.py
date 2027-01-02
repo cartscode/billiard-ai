@@ -13,12 +13,14 @@ else:
     from arena_forest import features
 
 KITS = ("other", "lime", "yellow")
-MODEL = Path(__file__).resolve().parents[1] / "models/jerseys.npz"
+MODELS = Path(__file__).resolve().parents[1] / "models"
+MODEL = MODELS / "jerseys-hall.npz"  # the same people in 16 kinds of light, made by train_light.py
+FIRST = MODELS / "jerseys.npz"
 
 
 class Jerseys:
-    def __init__(self):
-        with np.load(MODEL) as a:
+    def __init__(self, path=MODEL):
+        with np.load(path) as a:
             self.x, self.y, self.scale = a["x"], a["y"], a["scale"]
 
     def predict(self, x):
@@ -35,8 +37,8 @@ if __name__ == "__main__":
             box = [int(r[k]) for k in ("left", "top", "right", "bottom")]
             data[r["split"]].append((features(im, box), KITS.index(r["kit"])))
     x, y = map(np.array, zip(*data["train"]))
-    np.savez_compressed(MODEL, x=x, y=y, scale=x.std(0).clip(0.01))
-    model = Jerseys()
+    np.savez_compressed(FIRST, x=x, y=y, scale=x.std(0).clip(0.01))
+    model = Jerseys(FIRST)
     results = {}
     for s in ["val", "test"]:
         m = np.zeros((3, 3), int)

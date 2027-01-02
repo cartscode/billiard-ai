@@ -10,7 +10,7 @@ from pathlib import Path
 from playertrain.store import ROOT
 
 SIZE = 640  # the shot logger looks at pictures in this size, so the model must learn in it
-NEEDED = ("models/arena-stance.pt", "yolo26n.pt")
+NEEDED = ("models/arena-stance.pt", "models/arena-stance-side.pt", "yolo26n.pt")
 
 
 def quiet():

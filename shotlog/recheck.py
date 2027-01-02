@@ -54,7 +54,7 @@ class Recheck:
             rack = [] if not earlier or earlier[-1]["ends_rack"] else [x for x in earlier if x["rack"] == earlier[-1]["rack"]]
             left = [n for n in BALLS if n not in [p["ball"] for x in rack for p in x["pots"]]]
             self.config = dict(live=False, start=start, sources=old["sources"], settings=old["settings"] | dict(replay="off"), phase="playing", recognise=again,
-                               labels=dict(clean=True), stance_weights=old.get("stance_weights"), remaining=tuple(left), breaking=not rack, outside=old.get("outside"))
+                               labels=dict(clean=True), stance_weights=old.get("stance_weights"), layout=old.get("layout"), remaining=tuple(left), breaking=not rack, outside=old.get("outside"))
             self.thread = threading.Thread(target=self.work, args=(self.config, again, self.halt, (a, b)), daemon=True, name="recheck")
             self.thread.start()
 

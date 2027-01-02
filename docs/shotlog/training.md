@@ -1,7 +1,8 @@
 # Train a better player model
 
 **No training was run for this project's overhead camera.** There are no reviewed pictures from it yet. The model in use is the
-original `models/arena-stance.pt`. This page explains how to find out if training is needed, and how to do it.
+original `models/arena-stance.pt`. Side and corner cameras use `models/arena-stance-side.pt`, see [step 6](../step6/README.md). This tool
+starts from the original. A promoted model is then used for every camera place, so it is compared with both. This page explains how to find out if training is needed, and how to do it.
 
 The tool is `python -m playertrain COMMAND`. On Windows, use the files in `playertrain\windows`.
 
@@ -139,13 +140,13 @@ use them: the model learns only *idle*, *aiming* and *staff*. Shirts are taught 
 NVIDIA card with 8 GB uses 8 pictures at once, one with 4 GB uses 4. Without such a card everything works, but training is
 very slow. Stop the shot logger while training. If training is interrupted, start again with a new `--name`.
 
-**Test.** The report shows right/total for the original and the new model on the same pictures, for all matches, for each one and
+**Test.** The report shows right/total for the original, the model for side cameras and the new model on the same pictures, for all matches, for each one and
 for each view. "Screen called player" counts figures on a screen that were taken for a player. It counts people and poses in single pictures. It is **not** the accuracy of naming the shooter. Speeds change with whatever else
 the computer is doing. Do not train again and again against the same test match: after a few rounds it is no longer a fair test.
 
 **Use.** `promote` refuses a model that was not tested, that changed after the test, or that finds fewer people or is less often
-right about aiming than the original. If it finds fewer aiming players, more shots can stay unknown, so it asks for
-`--accept-fewer-aiming`. It compares with the original model, not with an earlier candidate.
+right about aiming than either model it replaces. If it finds fewer aiming players, more shots can stay unknown, so it asks for
+`--accept-fewer-aiming`. It does not compare with an earlier candidate. A test made before the model for side cameras existed has to be repeated.
 
 ## Learn from corrections in the shot logger
 

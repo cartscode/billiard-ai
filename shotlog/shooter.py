@@ -27,6 +27,10 @@ FOLLOW = 0.15  # seconds between two samples of a person being taught
 KEEP = 1.5  # a person hidden for this long is still the same person
 PAST = 12.0  # seconds before a shot in which a person's shirt is still remembered
 HIDDEN = 4.0  # seconds that somebody can be out of sight and still be guessed
+FLICKER = 0.3  # a person who is missing for this long is still standing there
+PURE = 0.85  # one person keeps one shirt: this part of the clear pictures must agree
+STEADY = 0.3  # clear pictures of a shirt must lie this far apart, in seconds: one glare can spoil several in a row
+WALK = 0.5  # picture widths that somebody can walk in a second
 CUE = 0.45  # picture widths behind the cue ball where a player can stand: about a cue and an arm
 WHY = {
     "not_run": "Player recognition did not run on this source",
@@ -84,7 +88,7 @@ class Tracks:
                 other = lambda v: max(v) >= 0.65 and max(v[1:], default=0) == max(v) and v.index(max(v))
                 if near > 0.15 and not (other(d["votes"]) and other(p["votes"]) and other(d["votes"]) != other(p["votes"])):  # not in another shirt
                     same = sum(a * b for a, b in zip(d["votes"], p["votes"]))
-                    pairs.append((near + 0.3 * same, i, k))
+                    pairs.append((near + 0.3 * same - 0.4 * (t - p["t"]), i, k))  # whoever was there last, not who left before
         taken = {}
         for _, i, k in sorted(pairs, reverse=True):
             if i not in taken and k not in taken.values():
@@ -150,6 +154,7 @@ class Shooter:
         self.tracks, self.stages, self.rejects, self.crops = Tracks(), Counter(), Counter(), Counter()
         self.seen = deque(maxlen=400)  # (time, seconds since the look before, people)
         self.held, self.floor, self.aspect = None, -math.inf, 9 / 16
+        self.told = set()  # everybody the operator ever said something about
         self.said = {}  # track -> what the operator said about this person: a shirt, or None for "not a player"
         self.shirts.whose = []  # the track numbers begin again
         self.officials, self.part, self.shape = Officials(), 0, None
@@ -252,12 +257,13 @@ class Shooter:
         with self.lock:
             if self.seen and t < self.seen[-1][0]:  # the source went back
                 self.seen.clear()
-                self.tracks, self.held, self.floor, self.said, self.shirts.whose = Tracks(), None, -math.inf, {}, []
+                self.tracks, self.held, self.floor, self.said, self.told, self.shirts.whose = Tracks(), None, -math.inf, {}, set(), []
             people = self.tracks.update(good, t)
             for p in people:
                 self.officials.person(p["track"], p["look"], gloves(frame, p["box"]) if self.above or not p["crop"] else 0)
                 if p["crossed"]:
                     self.said.pop(p["track"], None)  # it may be the other one now
+                    self.told.discard(p["track"])
             self.officials.keep(self.tracks.people)
             self.said = {k: v for k, v in self.said.items() if k in self.tracks.people}
             for p in people:
@@ -323,6 +329,7 @@ class Shooter:
             self.following = {k: v for k, v in self.following.items() if v["shirt"] != shirt and k != track}
             self.following[track] = dict(shirt=shirt, t=self.seen[-1][0], box=p["box"])
             self.said[track] = shirt  # true at once, before enough samples are there
+            self.told.add(track)
             if not p["crop"]:
                 self.shirts.teach(shirt, p["look"], self.place(p), track)
 
@@ -345,12 +352,21 @@ class Shooter:
         with self.lock:
             self.held = (start, [r for r in self.seen if start - WINDOW <= r[0] <= start + AFTER], [r for r in self.seen if start - PAST <= r[0] <= start + AFTER])
 
-    def fits(self, people, stroke):
-        """How well everybody in one picture fits the stroke."""
+    def fits(self, people, stroke, around=()):
+        """How well everybody in one picture fits the stroke, and the same without looking at the others: (fits, alone).
+
+        around: people who are missing here and were seen just before and just after."""
         fits = {p["track"]: behind(p["box"], stroke, self.aspect) for p in people}
-        first = min((d for _, d in fits.values() if d is not None), default=0)
+        also = [behind(p["box"], stroke, self.aspect) for p in around if p["track"] not in fits]
+        first = min((d for _, d in [*fits.values(), *also] if d is not None), default=0)
         # somebody watching from further back on the same line is not the player
-        return {k: fit * (0.2 if d is not None and d > first + 0.03 else 1) for k, (fit, d) in fits.items()}
+        return {k: fit * (0.2 if d is not None and d > first + 0.03 else 1) for k, (fit, d) in fits.items()}, {k: fit for k, (fit, _) in fits.items()}
+
+    @staticmethod
+    def around(rows, t):
+        """People who were seen both just before and just after this time: in between they were only not found."""
+        before, after = ({p["track"]: p for s, _, people in rows if 0 < side * (s - t) <= FLICKER for p in people} for side in (-1, 1))
+        return [p for k, p in before.items() if k in after]
 
     def decide(self, start, stroke=None):
         """stroke: where the cue ball lay and where it went first, as parts of the picture. Only used from above."""
@@ -359,8 +375,8 @@ class Shooter:
             rows = held[1] if held else [r for r in self.seen if start - WINDOW <= r[0] <= start + AFTER]
             rows = [r for r in rows if r[0] >= self.floor]
             past = [r for r in (held[2] if held else self.seen) if max(self.floor, start - PAST) <= r[0] <= start + AFTER]
-            ran = self.stages["looks"]
-        result = self.judge(rows, ran, start, stroke if self.above else None)
+            ran, told = self.stages["looks"], set(self.told)
+        result = self.judge(rows, ran, start, stroke if self.above else None, told)
         if result["shirt"] is None and result["code"] not in ("not_run", "conflict") and past:
             result["guess"] = self.guess(past, start, stroke if self.above else None)
         return result
@@ -371,7 +387,7 @@ class Shooter:
         rows = [(t, [p for p in people if p["part"] == part]) for t, _, people in rows]  # nobody is followed across a cut
         at_cue, last, when = Counter(), {}, {}
         for t, people in rows:
-            fits = self.fits(people, stroke) if stroke else {}
+            fits = self.fits(people, stroke)[0] if stroke else {}
             for p in people:
                 k = p["track"]
                 last[k] = (t, p)
@@ -420,7 +436,42 @@ class Shooter:
         (shirt, n), = Counter(c for c, _ in clear).most_common(1)
         return (shirt, clear[-1][1]) if n >= 0.85 * len(clear) and clear[-1][0] == shirt else None
 
-    def judge(self, rows, ran, start, stroke):
+    @staticmethod
+    def changed(reads):
+        """When another person took over a track, seen from the clear shirts [(time, shirt)]: a time, or None."""
+        best = None
+        for i in range(3, len(reads) - 3):
+            (a, n), = Counter(s for _, s in reads[:i]).most_common(1)
+            (b, m), = Counter(s for _, s in reads[i:]).most_common(1)
+            if (a != b and n >= max(3, PURE * i) and m >= max(4, PURE * (len(reads) - i)) and reads[i][1] == reads[-1][1] == b
+                    and reads[-1][0] - reads[i][0] >= 0.5 and (best is None or n + m > best[0])):
+                best = n + m, reads[i][0]
+        return best and best[1]
+
+    @staticmethod
+    def gone(values, owner, start):
+        """Tracks at the cue ball whose person was then seen away from it, while somebody else took the place.
+
+        values: track -> [(time, fit, fit without looking at the others, middle of the box)]"""
+        out = set()
+        for k, mine in values.items():
+            same, seen = {k}, list(mine)
+            # A person who walks fast is lost and found as a new track. It must be the same colour, soon after and within reach:
+            # anybody else in that colour proves nothing.
+            for q, other in sorted(values.items(), key=lambda row: row[1][0][0]):
+                wait = other[0][0] - seen[-1][0]
+                if q != k and owner[k] is not None and owner[q] == owner[k] and 0 < wait <= KEEP and math.dist(other[0][3], seen[-1][3]) <= 0.1 + WALK * wait:
+                    same.add(q)
+                    seen += other
+            last = max((t for t, _, alone, _ in seen if alone >= 0.25), default=None)
+            if last is None or last > start - 0.5 or sum(t > last for t, *_ in seen) < 3:
+                continue
+            if any(sum(t > last and value >= 0.25 for t, value, *_ in values[q]) >= 2 for q in values if q not in same):
+                out.add(k)
+        return out
+
+    def judge(self, rows, ran, start, stroke, told=()):
+        """told: people the operator named or ruled out. Nothing read from single pictures overrules that."""
         above = self.above
         result = dict(shirt=None, score=0.0, why="", code="", lean=None, line=False, looks=len(rows), shares={}, sample=None, timeline=[], guess=None, track=None, box=None)
         nobody = lambda code: dict(result, code=code, why=WHY[code])
@@ -431,8 +482,21 @@ class Shooter:
         if not any(people for _, _, people in rows):
             return nobody("nobody")
         weight, votes, shirts, samples, lined, line_up, latest, places = Counter(), {}, {}, {}, Counter(), [], {}, {}
+        clear, values, readable = {}, {}, Counter()
+        for t, _, people in rows:
+            for p in people:
+                if p["crossed"]:
+                    clear[p["track"]], readable[p["track"]] = [], 0  # it may be the other one now
+                    continue
+                readable[p["track"]] += p["look"] is not None
+                if p["clear"] is not None:
+                    clear.setdefault(p["track"], []).append((t, p["clear"]))
+        split = {k: at for k, reads in clear.items() if k not in told and (at := self.changed(reads)) is not None}
+        rows = [(t, dt, [dict(p, track=-1 - p["track"]) if t < split.get(p["track"], t) else p for p in people]) for t, dt, people in rows]
+        for k, at in split.items():  # two people: everything before the change belongs to the first one
+            clear[-1 - k], clear[k] = [r for r in clear[k] if r[0] < at], [r for r in clear[k] if r[0] >= at]
         for t, dt, people in rows:
-            fits = self.fits(people, stroke) if stroke else {}
+            fits, alone = self.fits(people, stroke, self.around(rows, t)) if stroke else ({}, {})
             fresh = 0.5 ** (max(0, start - t) / HALF) * dt
             for p in people:
                 fit = fits.get(p["track"], 0)
@@ -441,6 +505,7 @@ class Shooter:
                     shirts.setdefault(p["track"], Counter())[p["shirt"]] += 1
                     latest[p["track"]] = p["shirt"]
                 line_up.append((round(t - start, 2), p["track"], round(value, 2)))
+                values.setdefault(p["track"], []).append((t, value, alone.get(p["track"], 0), middle(p["box"])))
                 if value < 0.25:
                     continue
                 weight[p["track"]] += fresh * value
@@ -453,9 +518,27 @@ class Shooter:
             return nobody("nobody_at_cue" if above and stroke else "nobody_aiming")
         # One person keeps one shirt: a misread picture does not matter if the others and the latest agree.
         owner = {}
-        for k in weight:
+        for k in values:
             (shirt, n), = shirts[k].most_common(1) if k in shirts else [(None, 0)]
-            owner[k] = shirt if n >= 2 and n >= 0.85 * sum(shirts[k].values()) and latest[k] == shirt else None
+            owner[k] = shirt if n >= 2 and n >= PURE * sum(shirts[k].values()) and latest[k] == shirt else None
+            reads, parted = clear.get(k, []), k in split or -1 - k in split
+            if k not in told and (owner[k] is None or parted) and len(reads) >= 3:  # the average hides a shirt that single pictures show clearly
+                (shirt, n), = Counter(c for _, c in reads).most_common(1)
+                # Several pictures that say nothing, or another shirt, are an answer too. After a split they were counted together.
+                often = parted or n >= 0.5 * readable[k] and reads[-1][0] - reads[0][0] >= STEADY
+                owner[k] = shirt if often and n >= max(3, PURE * len(reads)) and reads[-1][1] == shirt else None
+        for k in self.gone(values, owner, start) if stroke else ():  # a pose that is not seen does not say that somebody left
+            weight.pop(k, None)
+        top = max(weight, key=weight.get)
+        mine = [t for t, *_ in values[top]]
+        for k in [k for k in weight if k != top and owner[k] is None and len(values[k]) <= 2]:
+            both = [shirt for _, shirt in clear.get(top, []) + clear.get(k, [])]
+            if sum(shirt == owner[top] for shirt in both) < PURE * len(both):
+                continue  # too often another shirt for one person
+            here = [t for t, *_ in values[k]]
+            before, after = (max((t for t in mine if t < here[0]), default=-math.inf), min((t for t in mine if t > here[-1]), default=math.inf))
+            if after - before <= 2 * FLICKER and not set(mine) & set(here) and math.dist(middle(places[k]), middle(places[top])) < 0.03:  # the same person, misread for a moment
+                weight[top] += weight.pop(k)
         total, known, looks, line = sum(weight.values()), Counter(), {}, Counter()
         for k, w in weight.items():
             if owner[k] is not None:
@@ -463,8 +546,7 @@ class Shooter:
                 line[owner[k]] += lined[k]
                 looks.setdefault(owner[k], []).extend(votes[k])
         result["timeline"] = [[t, owner.get(k), v] for t, k, v in line_up if v >= 0.1][-60:]
-        top = max(weight, key=weight.get)
-        result.update(track=top, box=places[top], shares={str(s): round(w / total, 2) for s, w in known.items()},
+        result.update(track=top if top >= 0 else -1 - top, box=places[top], shares={str(s): round(w / total, 2) for s, w in known.items()},
                       sample=samples[top].round(4).tolist() if top in samples and weight[top] >= SHARE * total else None)
         if not known:
             return nobody("shirt")

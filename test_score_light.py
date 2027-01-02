@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from scripts.score_light import EXAM, LIGHT, compare
+from scripts.score_light import EXAM, LIGHT, UNSEEN, compare
 
 A, B = [0, 0.3, 0.3, 0.02, 0.03], [8, 0.6, 0.6, 0.02, 0.03]
 
@@ -19,5 +19,13 @@ def test_a_box_beside_the_ball_does_not_count():
 
 def test_every_kind_of_light_keeps_the_picture_shape():
     im = np.full((90, 160, 3), 120, np.uint8)
-    for change in (LIGHT | EXAM).values():
+    for change in (LIGHT | EXAM | UNSEEN).values():
         assert change(im).shape == im.shape and change(im).dtype == np.uint8
+
+
+def test_the_exam_has_kinds_of_light_that_training_never_sees():
+    """Green, grey and compressed pictures are trained now, so the exam needs other ones."""
+    im = np.random.default_rng(0).integers(40, 200, (90, 160, 3), np.uint8)
+    assert set(UNSEEN) == {"glare", "moving", "small_camera"}
+    for change in UNSEEN.values():
+        assert change(im).shape == im.shape and change(im).dtype == np.uint8 and not np.array_equal(change(im), im)

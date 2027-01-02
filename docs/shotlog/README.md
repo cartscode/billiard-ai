@@ -136,6 +136,9 @@ The second version changed how a match is started, difficult pictures and correc
 | Shirt covered 65 % by a bare arm | always wrong | right. At 80 % a third is right and the rest open |
 | 2,700 random strokes, seed 11 | 1,609 of 1,865 right, 9 of 1,785 wrong | the same. Of 915 open shots 51 got a prediction, all right |
 
+The third version names more of the shooters who are in view. On 8,100 other drawn strokes it is right for 94.4 % (before: 86.8 %), with 0.9 %
+wrong as before. The difficult match gives the same result. See [step 6](../step6/README.md).
+
 ### Shirts from the side camera
 
 `python qa/shotlog_shirts.py` uses 560 shirt measurements stored in this repository (`docs/shotlog/shirts.json` has all results):

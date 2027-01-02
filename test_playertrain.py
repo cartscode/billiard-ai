@@ -36,6 +36,9 @@ def work(tmp_path, monkeypatch):
     base = tmp_path / "original.pt"
     base.write_bytes(b"original")
     monkeypatch.setattr(models, "STANCE", base)
+    side = tmp_path / "side.pt"
+    side.write_bytes(b"side")
+    monkeypatch.setattr(models, "SIDE", side, raising=False)
     return store.Store(tmp_path / "work folder with spaces")
 
 
@@ -187,7 +190,7 @@ def candidate(work, name="c1", content=b"new weights"):
 
 def fake(good, bad):
     """Stands in for the network: gives fixed boxes for the original and for the candidate."""
-    return lambda weights: lambda picture: bad if Path(weights).name == "original.pt" else good
+    return lambda weights: lambda picture: bad if Path(weights).name in ("original.pt", "side.pt") else good
 
 
 SEEN = [([10, 10, 40, 60], 0.9, 1), ([80, 10, 110, 60], 0.9, 2)]
@@ -279,11 +282,28 @@ def test_a_model_that_hardly_answers_needs_an_extra_yes(work, tmp_path, monkeypa
     work.freeze("v1")
     candidate(work)
     answers = iter([SEEN, SEEN, [SEEN[0]], [([10, 10, 40, 60], 0.9, 0)], [([10, 10, 40, 60], 0.9, 0)], [SEEN[0]]])
-    monkeypatch.setattr(models, "predictor", lambda w: (lambda p: SEEN) if Path(w).name == "original.pt" else lambda p: next(answers))
+    monkeypatch.setattr(models, "predictor", lambda w: (lambda p: SEEN) if Path(w).name in ("original.pt", "side.pt") else lambda p: next(answers))
     models.evaluate(work, "c1", "v1")
     with pytest.raises(ValueError, match="fewer aiming"):
         models.promote(work, "c1", "Robin")
     assert models.promote(work, "c1", "Robin", fewer=True)["approved_by"] == "Robin"
+
+
+def test_a_model_worse_than_the_one_for_side_cameras_is_refused(work, tmp_path, monkeypatch):
+    """A promoted model is used for every camera place, so it must not be worse than either model it replaces."""
+    matches(work, tmp_path)
+    work.freeze("v1")
+    candidate(work)
+    answers = {"original.pt": CONFUSED, "side.pt": SEEN}
+    monkeypatch.setattr(models, "predictor", lambda w: lambda p: answers.get(Path(w).name, [*SEEN, ([120, 10, 150, 60], 0.9, 1)]))
+    models.evaluate(work, "c1", "v1")
+    with pytest.raises(ValueError, match="side cameras"):
+        models.promote(work, "c1", "Robin")
+    monkeypatch.setattr(models, "predictor", fake(SEEN, CONFUSED))
+    models.evaluate(work, "c1", "v1")
+    models.SIDE.write_bytes(b"a newer side model")  # the test no longer says anything about it
+    with pytest.raises(ValueError, match="First evaluate"):
+        models.promote(work, "c1", "Robin")
 
 
 def test_promote_and_rollback(work, tmp_path, monkeypatch):

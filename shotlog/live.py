@@ -166,7 +166,7 @@ class Live:
         self.shooter.find_areas = lambda shape: self.areas("people", shape)
         self.choose()
         self.config = dict(source, recognise=self.shooter, media_root=self.folder / "replays",
-                           rack_event=self.rack_event, labels=self.labels, stance_weights=self.weights())
+                           rack_event=self.rack_event, labels=self.labels, stance_weights=self.weights(), layout=self.shooter.layout)
         self.config["settings"] = DEFAULTS | source.get("settings", {})
         if not self.shooter.above:
             self.config["outside"] = self.areas("table").outside

@@ -2,7 +2,7 @@
 
 python scripts/score_light.py DIR MODEL [MODEL...] [--stripe FILE] [--size N] [--exam] [--out FILE]
 DIR holds images/ and labels/. Only balls in play count. --exam adds kinds of light that training
-did not use. Choose a model on the validation pictures, then run the test pictures once.
+did not use (UNSEEN), and kinds that only the newest training used (EXAM). Choose a model on the validation pictures, then run the test pictures once.
 """
 
 import argparse
@@ -54,7 +54,29 @@ EXAM = dict(
     dark_camera=dark_camera,
     grey=lambda im: cv2.addWeighted(im, 0.5, cv2.cvtColor(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR), 0.5, 0),
     compressed=lambda im: cv2.imdecode(cv2.imencode(".jpg", im, [cv2.IMWRITE_JPEG_QUALITY, 15])[1], 1),
+    haze=lambda im: cv2.convertScaleAbs(im, alpha=0.55, beta=70),
 )
+
+
+def glare(im):
+    """A bright lamp mirrored on the cloth, one quarter of the table wide."""
+    h, w = im.shape[:2]
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    spot = 150 * np.exp(-(((x - w * 0.42) / (w * 0.12)) ** 2 + ((y - h * 0.45) / (h * 0.16)) ** 2))
+    return np.clip(im + spot[..., None], 0, 255).astype(np.uint8)
+
+
+def moving(im):
+    line = max(3, round(im.shape[1] / 213))
+    return cv2.filter2D(im, -1, np.full((1, line), 1 / line, np.float32))
+
+
+def small_camera(im):
+    h, w = im.shape[:2]
+    return cv2.resize(cv2.resize(im, (w // 2, h // 2), interpolation=cv2.INTER_AREA), (w, h), interpolation=cv2.INTER_LINEAR)
+
+
+UNSEEN = dict(glare=glare, moving=moving, small_camera=small_camera)
 
 
 def overlap(a, b):
@@ -103,7 +125,7 @@ def main():
         detector = Detector(name, use_stripe=True, stripe=a.stripe)
         if a.size:
             detector.sizes = (a.size,)
-        for kind, change in (LIGHT | (EXAM if a.exam else {})).items():
+        for kind, change in (LIGHT | (EXAM | UNSEEN if a.exam else {})).items():
             total, whole = np.zeros(4, int), 0
             for image, truth in pictures:
                 boxes = detector.predict(change(image)).boxes.cpu()

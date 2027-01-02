@@ -54,6 +54,21 @@ def test_good_light_keeps_the_check_result():
     assert [r[5] for r in rows] == [0, 8]
 
 
+@pytest.mark.parametrize("nine, labels", [([0.97, 0.999], [0, 8]), ([0.02, 0.001], [8, 0])])
+def test_two_sure_answers_that_contradict_each_other_keep_both_balls(nine, labels):
+    """There is one 1 and one 9. With the same number twice, one ball used to vanish from the picture."""
+    rows = [row(600, 0), row(1300, 0)]
+    assert name_yellows(rows, nine, table()) == {0: "unclear", 8: "unclear"}
+    assert [r[5] for r in rows] == labels
+
+
+@pytest.mark.parametrize("label, nine", [(8, [0.995, 0.999]), (0, [0.02, 0.001])])
+def test_a_weak_false_box_does_not_take_the_number_of_the_real_ball(label, nine):
+    rows = [row(600, label, 0.95), row(1300, label, 0.46)]
+    assert name_yellows(rows, nine, table()) == {}
+    assert [r[5] for r in rows] == [label, label]  # the surer box keeps the number, the other one is dropped later
+
+
 def test_dim_light_keeps_both_balls_and_marks_both():
     rows = [row(600, 0), row(1300, 0), row(601, 0, 0.8)]  # the third is the first ball again
     assert name_yellows(rows, [0.01, 0.02, 0.01], table(0.6)) == {0: "dim", 8: "dim"}

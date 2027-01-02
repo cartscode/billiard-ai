@@ -2,6 +2,7 @@
 
 import threading
 import time
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -75,7 +76,7 @@ def route(tmp_path, monkeypatch):
                 time.sleep(0.02)
         return r, len(calls)
 
-    go.app = app
+    go.app, go.calls = app, calls
     yield go
     app.live.stop()
     app.book.close()
@@ -88,6 +89,14 @@ def test_one_camera_above_the_table_looks_for_people(route, phase, source):
     r, looks = route(phase=phase, **source)
     assert r.status_code == 200 and looks > 5
     assert route.app.live.shooter.stages["looks"] == looks and route.app.live.shooter.stages["people"] == looks
+
+
+@pytest.mark.parametrize("choice, model", [(dict(), "arena-stance.pt"), (dict(layout="angled"), "arena-stance-side.pt"),
+                                           (dict(layout="two", sources=["a.mp4", "b.mp4"]), "arena-stance-side.pt")])
+def test_each_camera_place_gets_the_player_model_that_was_better_there(route, choice, model):
+    """The retrained model is better from the side. On overhead pictures it was not, so those keep the earlier one."""
+    r, looks = route(**choice)
+    assert r.status_code == 200 and looks and {Path(c).name for c in route.calls} == {model}
 
 
 def test_a_switched_program_looks_for_people_only_in_the_side_view(route):

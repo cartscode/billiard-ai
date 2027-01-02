@@ -33,10 +33,10 @@ def test_every_decision_reaches_the_copy(client):  # noqa: F811
 
 def test_a_new_day_starts_a_new_copy_and_keeps_the_old_one(client, monkeypatch):  # noqa: F811
     d = Desk(client, break_start=False)
-    monkeypatch.setattr(desk, "today", lambda: "2027-01-01")
+    monkeypatch.setattr(desk, "today", lambda: "2999-01-01")
     d.post("shot", kind="Legal", pots=[1])
     old, new = copies(d.key)[0], copies(d.key)[-1]
-    assert old != new and new.parent.name == "2027-01-01"
+    assert old != new and new.parent.name == "2999-01-01"
     assert old.read_bytes() != new.read_bytes()
 
 
@@ -63,7 +63,7 @@ def test_a_damaged_match_is_restored_with_its_score_and_the_bad_file_is_kept(cli
 def test_the_newest_copy_that_can_be_read_is_used(client, monkeypatch):  # noqa: F811
     d = Desk(client, break_start=False)
     d.post("shot", kind="Legal", pots=[1])
-    monkeypatch.setattr(desk, "today", lambda: "2027-01-01")
+    monkeypatch.setattr(desk, "today", lambda: "2999-01-01")
     d.post("shot", kind="Legal", pots=[2])
     copies(d.key)[-1].write_text("")
     damage(d.key)

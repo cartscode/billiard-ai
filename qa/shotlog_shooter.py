@@ -1,6 +1,6 @@
 """How often is the right shooter named from one camera above the table? Drawn geometry, not real people.
 
-    python qa/shotlog_shooter.py [shots]
+    python qa/shotlog_shooter.py [shots] [seed]
 
 Random strokes with what goes wrong in a hall: missed detections, unclear shirts, people cut off by the edge of
 the picture, a bystander on the line, a player who steps in late, and shooters who cannot be seen at all.
@@ -29,7 +29,7 @@ class Votes:
     def __init__(self):
         self.now = {}
 
-    def votes(self, frame, box):
+    def votes(self, frame, box, keep=None):
         return self.now[tuple(box)]
 
 
@@ -96,8 +96,8 @@ def case(rng, kind):
     return call, shooter, seen >= 0.5
 
 
-def run(shots=900):
-    rng, table = random.Random(11), {k: Counter() for k in KINDS}
+def run(shots=900, seed=11):
+    rng, table = random.Random(seed), {k: Counter() for k in KINDS}
     for n in range(shots):
         kind = KINDS[n % len(KINDS)]
         call, truth, seen = case(rng, kind)
@@ -112,7 +112,7 @@ def run(shots=900):
 
 
 if __name__ == "__main__":
-    out = run(int(sys.argv[1]) if len(sys.argv) > 1 else 900)
+    out = run(*map(int, sys.argv[1:3]))
     for k, v in out["cases"].items():
         print(f"{k:24}", json.dumps(v))
     t = out["total"]

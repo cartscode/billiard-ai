@@ -12,6 +12,7 @@ from playertrain import corrections, machine
 from playertrain.store import ROOT, VIEWS, named, now, person, picture, read, sha, write
 
 STANCE, GENERAL = ROOT / "models" / "arena-stance.pt", ROOT / "yolo26n.pt"
+SIDE = ROOT / "models" / "arena-stance-side.pt"  # in use for every camera that is not straight above
 POINTER = ROOT / ".local" / "shotlog" / "player_model.json"  # read by the shot logger
 SEED, MOST_EPOCHS, PATIENCE = 42, 60, 8
 SURE = 0.5  # the shot logger's usual "Aiming confidence"
@@ -183,6 +184,7 @@ def evaluate(store, name, version):
         raise ValueError(f"{name} was trained on {', '.join(sorted(both))}, which is a test match in {version}")
     e = dict(name=new["name"], sha256=new["sha256"], baseline_sha256=sha(STANCE), version=data["name"], data_hash=data["data_hash"], at=now(),
              pictures=len(rows), baseline=measure(predictor(STANCE), rows, data["folder"]),
+             side_sha256=sha(SIDE), side=measure(predictor(SIDE), rows, data["folder"]),
              candidate=measure(predictor(new["path"]), rows, data["folder"]))
     lines = [f"# {new['name']} on {data['name']}", "",
              f"{len(rows)} test pictures from {len(e['candidate']['matches'])} match(es) that were not used for training. "
@@ -190,13 +192,13 @@ def evaluate(store, name, version):
              "Compare a shot log with a truth sheet (`score`) for that.", ""]
     for title, pick in [("All matches", lambda m: m["all"])] + [(k, lambda m, k=k: m["matches"][k]) for k in e["candidate"]["matches"]] \
             + [(f"View: {k}", lambda m, k=k: m["views"][k]) for k in e["candidate"]["views"]]:
-        lines += [f"## {title}", "", "| Count | Original | Candidate |", "|---|---|---|"]
-        lines += [f"| {k} | {part(pick(e['baseline'])[k])} | {part(pick(e['candidate'])[k])} |" for k in COUNTS] + [""]
+        lines += [f"## {title}", "", "| Count | Original | Side cameras | Candidate |", "|---|---|---|---|"]
+        lines += [f"| {k} | {part(pick(e['baseline'])[k])} | {part(pick(e['side'])[k])} | {part(pick(e['candidate'])[k])} |" for k in COUNTS] + [""]
     lines += ["person found: players in view that were found and not called staff. aiming right: aiming answers that were right. "
               "aiming found: aiming players that were found. "
               "screen called player: figures on a screen or poster that were taken for a player. no aiming answer: pictures with an aiming player and no answer.", "",
               *(f"{t}: {m['ms_median']} ms per picture (slowest {m['ms_slowest']} ms), {m['fps']} pictures per second"
-                for t, m in (("Original", e["baseline"]), ("Candidate", e["candidate"])))]
+                for t, m in (("Original", e["baseline"]), ("Side cameras", e["side"]), ("Candidate", e["candidate"])))]
     base = store.work / "evaluations" / f"{new['name']}--{data['name']}"
     write(base.with_suffix(".json"), e)
     base.with_suffix(".md").write_text("\n".join(lines) + "\n", encoding="utf8")
@@ -206,8 +208,8 @@ def evaluate(store, name, version):
 
 # ------------------------------------------------------------ which model the shot logger uses
 
-def worse(e, key):
-    (a, b), (c, d) = e["candidate"]["all"][key], e["baseline"]["all"][key]
+def worse(e, key, than):
+    (a, b), (c, d) = e["candidate"]["all"][key], e[than]["all"][key]
     return not b or bool(d) and a * d < c * b
 
 
@@ -218,17 +220,18 @@ def promote(store, name, approved_by, fewer=False, withdrawn=False):
         raise ValueError(f"{len(gone)} correction(s) in {new['version']} were taken back in the shot logger after {name} was trained on it. Check the pictures "
                          "again, freeze a new version and train again. Add --accept-withdrawn only if you know that they do no harm.")
     tests = [e for e in (read(p) for p in sorted((store.work / "evaluations").glob("*.json")))
-             if e["sha256"] == new["sha256"] and e["baseline_sha256"] == sha(STANCE)]
+             if e["sha256"] == new["sha256"] and e["baseline_sha256"] == sha(STANCE) and e.get("side_sha256") == sha(SIDE)]
     if not tests:
-        raise ValueError(f"First evaluate {name}: there is no test of exactly these weights against the original model")
-    for e in tests:  # every test counts, not only the best one
+        raise ValueError(f"First evaluate {name}: there is no test of exactly these weights against the models in use")
+    # Every test counts, not only the best one. The new model is then used for all cameras, so it is compared with both it replaces.
+    for e, (than, title) in ((e, t) for e in tests for t in (("baseline", "original"), ("side", "model for side cameras"))):
+        both = lambda key: f"{part(e['candidate']['all'][key])}, {title} {part(e[than]['all'][key])}"
         for key in ("person found", "aiming right"):
-            if worse(e, key):
-                raise ValueError(f"It must be measured and not worse than the original. On {e['version']}, {key}: "
-                                 f"{part(e['candidate']['all'][key])}, original {part(e['baseline']['all'][key])}")
-        if worse(e, "aiming found") and not fewer:
-            raise ValueError(f"It finds fewer aiming players on {e['version']}: {part(e['candidate']['all']['aiming found'])}, original "
-                             f"{part(e['baseline']['all']['aiming found'])}. More shots may stay unknown. Add --accept-fewer-aiming if that is wanted.")
+            if worse(e, key, than):
+                raise ValueError(f"It must be measured and not worse than the {title}. On {e['version']}, {key}: {both(key)}")
+        if worse(e, "aiming found", than) and not fewer:
+            raise ValueError(f"It finds fewer aiming players on {e['version']}: {both('aiming found')}. "
+                             "More shots may stay unknown. Add --accept-fewer-aiming if that is wanted.")
     old = read(POINTER)
     if old and old["sha256"] == new["sha256"]:
         raise ValueError(f"The shot logger already uses {name}")

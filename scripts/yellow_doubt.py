@@ -30,6 +30,8 @@ def light(frame, x, y):
     blue, _, red = np.median(middle, axis=0)
     return None if COLOUR[0] <= red / max(blue, 1) <= COLOUR[1] else "colour"
 
+ALIKE = 0.75  # a box much less certain than the other yellow one is more likely a false box than a second ball
+
 
 def name_yellows(rows, nine, frame):
     """Say which yellow balls are doubtful, as {label: reason}. Labels are 0 (1-ball) and 8 (9-ball).
@@ -54,6 +56,10 @@ def name_yellows(rows, nine, frame):
             "unclear" if abs(p - 0.5) * 2 < CERTAIN else None
         )
         ball["label"] = 8 if p > 0.5 else 0
+    alike = len(balls) == 2 and rows[balls[1]["rows"][0]][4] >= ALIKE * rows[balls[0]["rows"][0]][4]
+    if alike and balls[0]["label"] == balls[1]["label"] and not any(ball["why"] for ball in balls):
+        for ball in balls:  # both sure, and one of them wrong
+            ball["why"] = "unclear"
     doubtful = [ball for ball in balls if ball["why"]]
     if doubtful and len(balls) == 2 and balls[0]["label"] == balls[1]["label"]:
         if len(doubtful) == 1:

@@ -37,7 +37,8 @@ Python 3.12.10, Flask 3.1.3, NumPy 2.5.5, opencv-python 4.13.0.92, Pillow 13.0.0
 
 ## Model files (unchanged in Milestone 1)
 
-Later default: `9ball-light.pt` with `yellow-light.pt`, see [step 5](../step5/README.md).
+Later defaults: `9ball-light.pt` with `yellow-light.pt`, see [step 5](../step5/README.md), then `9ball-hall.pt` with `yellow-hall.pt`, see
+[step 6](../step6/README.md).
 
 | File | SHA-256 starts | Used for |
 |---|---|---|

@@ -8,13 +8,18 @@ import cv2
 import numpy as np
 import torch
 
-from scripts.detector import Detector, LIGHT, STRIPE_LIGHT
+from desk_config import DEFAULTS
+from scripts.detector import ROOT, STRIPE, STRIPES, Detector
 from scripts.score_light import balls, compare
 from scripts.stripe_trial import digest
 
 
-def evaluate(folder, stripe):
-    detector = Detector(LIGHT, stripe=stripe)
+IN_USE = ROOT / "models" / DEFAULTS["model"]
+
+
+def evaluate(folder, stripe=None, weights=IN_USE):
+    stripe = stripe or STRIPES.get(weights, STRIPE)
+    detector = Detector(weights, stripe=stripe)
     images = sorted((folder / "images").glob("*.jpg"))
     if not images:
         raise ValueError("No labelled jpg images found")
@@ -46,7 +51,7 @@ def evaluate(folder, stripe):
             per_frame.append(dict(index=len(seconds) - 1, balls=score.tolist(),
                                   pockets=[hits, len(refs), len(pts)]))
     right, wrong, missed, extra = map(int, counts)
-    return dict(detector=LIGHT.name, detector_sha256=digest(LIGHT), stripe_sha256=digest(stripe),
+    return dict(detector=weights.name, detector_sha256=digest(weights), stripe=stripe.name, stripe_sha256=digest(stripe),
                 split=folder.name, frames=len(images), iou=.5, active_balls=dict(
                     right=right, wrong=wrong, missed=missed, extra=extra,
                     exact_count_frames=exact, perfect_frames=complete),
@@ -59,6 +64,7 @@ def evaluate(folder, stripe):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
-    parser.add_argument("--stripe", type=Path, default=STRIPE_LIGHT)
+    parser.add_argument("--weights", type=lambda p: Path(p).resolve(), default=IN_USE)
+    parser.add_argument("--stripe", type=Path, help="Default: the 1/9 check that belongs to the detector")
     args = parser.parse_args()
-    print(json.dumps(evaluate(args.folder, args.stripe), indent=2))
+    print(json.dumps(evaluate(args.folder, args.stripe, args.weights), indent=2))

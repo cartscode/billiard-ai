@@ -9,11 +9,12 @@ import cv2
 import torch
 from ultralytics import YOLO
 
+from playertrain.models import SIDE
 from scripts.player_tracks import overlap
 from shotlog.shooter import find_people
 
 
-def evaluate(video, split):
+def evaluate(video, split, weights=SIDE):
     labels = defaultdict(list)
     with open("scripts/arena_labels.csv") as file:
         for row in csv.DictReader(file):
@@ -21,7 +22,7 @@ def evaluate(video, split):
                 labels[int(row["frame"])].append((row["kit"] == "other",
                     [int(row[k]) for k in ("left", "top", "right", "bottom")]))
     device = 0 if torch.cuda.is_available() else "cpu"
-    stance, general = YOLO("models/arena-stance.pt"), YOLO("yolo26n.pt")
+    stance, general = YOLO(str(weights)), YOLO("yolo26n.pt")
     stream = cv2.VideoCapture(str(video))
     if [stream.get(k) for k in (3, 4, 7)] != [1920, 1080, 191777] or abs(stream.get(5) - 60) > .01:
         stream.release()
@@ -50,7 +51,7 @@ def evaluate(video, split):
                 counts["unmatched"] += len(boxes) - len(used)
     finally:
         stream.release()
-    return dict(split=split, frames=len(labels), players=sum(map(len, labels.values())) - others,
+    return dict(model=Path(weights).name, split=split, frames=len(labels), players=sum(map(len, labels.values())) - others,
                 other=others, iou=.5, **scores)
 
 
@@ -58,5 +59,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("video", type=Path)
     parser.add_argument("--split", choices=["val", "test"], default="val")
+    parser.add_argument("--weights", type=Path, default=SIDE)
     args = parser.parse_args()
-    print(json.dumps(evaluate(args.video, args.split), indent=2))
+    print(json.dumps(evaluate(args.video, args.split, args.weights), indent=2))

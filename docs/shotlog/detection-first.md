@@ -1,5 +1,25 @@
 # Detection-first shot logger
 
+**Combined with [step 6](../step6/README.md).** The checklist and the changes below apply. The measurements and the training trial further down
+were made with the earlier models (`9ball-light.pt`, `yellow-light.pt`, `arena-stance.pt`). Together with the models now in use:
+
+| Measure, test pictures | Earlier models | Models in use |
+|---|---:|---:|
+| Balls in play right / wrong / missed / extra, of 781 | 780 / 0 / 1 / 0 | 779 / 0 / 2 / 3 |
+| Pictures with every ball right, of 110 | 109 | 105 |
+| Pockets matched, of 657 | 655 | 655 |
+| Players from the side kept, of 311 | 298 | 301 |
+| Staff still taken for a player, of 23 (without the new rule: 20) | 2 | 2 |
+
+In normal light the earlier ball model is slightly better here. In other light the new one is clearly better, see step 6. The "extra" balls are
+real balls in the mouth of a pocket, so **Seen outside log** may name one that was just potted. Staff boxes are matched with the same pictures
+and the same rule as below; the players kept do not change with the rule.
+
+Full test round of the combined version: 937 tests passed, 0 failed, 6 skipped (they need two match videos that are not on this computer);
+205 browser points, 31 audit checks, and 20 forced shutdowns without a lost shot. 1,500 simulated shots and 2,700 drawn strokes give exactly
+the same results as before the two were combined: 1,772 of 1,847 shooters in view named right, 15 of 1,950 named wrong. The staff rule and
+the camera count are not part of those drawn strokes. No real match was measured.
+
 Branch `shot-logger-detection-first` starts at `49bbc32` on `shot-logger-recognition`.
 **Partially validated.** The next decision is whether the system records a complete rack correctly. Keep the official score independently during trials.
 
@@ -67,15 +87,15 @@ $video = "D:\Arena\videos\sharks-arena.mp4"
 python -m scripts.stripe_trial $data runs/stripe-trial
 python scripts/score_light.py "$data\valid" models/9ball-light.pt --out runs/base.json
 python scripts/score_light.py "$data\valid" models/9ball-light.pt --stripe runs/stripe-trial/cycle-3.pt --out runs/trial.json
-python -m qa.shotlog_balls "$data\test"
-python -m qa.shotlog_balls "$data\test" --stripe runs/stripe-trial/cycle-3.pt
-python -m qa.shotlog_people $video
-python -m qa.shotlog_people $video --split test
+python -m qa.shotlog_balls "$data\test" --weights models/9ball-light.pt
+python -m qa.shotlog_balls "$data\test" --weights models/9ball-light.pt --stripe runs/stripe-trial/cycle-3.pt
+python -m qa.shotlog_people $video --weights models/arena-stance.pt
+python -m qa.shotlog_people $video --weights models/arena-stance.pt --split test
 python predict.py frame.jpg --weights models/9ball-light.pt --stripe runs/stripe-trial/cycle-3.pt --out trial.jpg
 python -m playertrain score --log export.json --truth truth.csv
 ```
 
-The people benchmark expects the labeled 1920×1080, 60 fps, 191777-frame recording and `scripts/arena_labels.csv`. For another source, create a truth sheet as described in the training guide. Omit `--stripe` to restore the paired default. For application rollback, launch the original recognition branch in a separate checkout with a backup of operator data.
+The people benchmark expects the labeled 1920×1080, 60 fps, 191777-frame recording and `scripts/arena_labels.csv`. For another source, create a truth sheet as described in the training guide. Omit `--stripe` to restore the paired default, and `--weights` to measure the models in use. For application rollback, launch the original recognition branch in a separate checkout with a backup of operator data.
 
 ## Software QA and remaining gates
 

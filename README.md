@@ -1,7 +1,7 @@
 # 9-ball AI on Windows
 
-**Detection-first branch** · [Operator check, measured results, training and rollback](docs/shotlog/detection-first.md).
-The live logger retains the original weights. Fine-tuning trials are for offline comparisons.
+**Combined version** · The [camera check of the shot logger](docs/shotlog/detection-first.md) together with the [retrained models](docs/step6/README.md).
+The retrained models are the default. The older ones can still be chosen.
 
 **Shot logger:** a small program of its own that recognises the player by shirt and keeps an editable shot log. See [docs/shotlog/README.md](docs/shotlog/README.md).
 

@@ -46,6 +46,8 @@ def select(rows):
 
 
 class Detector:
+    outside = None  # optional camera mask, in normalized picture coordinates
+
     def __init__(self, weights=None, device=None, *, use_stripe=None, stripe=None):
         path = ROOT / (weights or os.getenv("BILLIARD_WEIGHTS") or REVIEWED)
         self.device = device if device is not None else (0 if torch.cuda.is_available() else "cpu")
@@ -70,6 +72,11 @@ class Detector:
             result = self.model.predict(frame, device=self.device, imgsz=size, verbose=False,
                                         conf=CONF if conf is None else conf)[0]
             rows.extend(result.boxes.data.tolist())
+        # Reject LED copies before one-per-number suppression. Otherwise a
+        # clearer picture of a ball on the screen can erase the real ball.
+        if self.outside:
+            h, w = frame.shape[:2]
+            rows = [b for b in rows if self.outside((b[0]/w, b[1]/h, b[2]/w, b[3]/h))]
         doubt = {}
         yellow = [b for b in rows if b[5] in (0, 8)]
         if yellow:

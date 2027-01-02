@@ -1,5 +1,7 @@
 # Sharks AI Player Recognition and Shot Logger
 
+See the [detection-first trial and arena checklist](detection-first.md) for the current model results. In Score, the numbered balls follow the log. Camera shows the raw count including the cue ball and the visible pockets. Check a difference against the video before editing. Statistics and Recognition details open under Sections.
+
 A small program of its own. It recognises who takes each shot by shirt, and writes a shot log that can be corrected.
 It uses the ball detector, tracker, person and posture models of this project, but runs without the desk.
 

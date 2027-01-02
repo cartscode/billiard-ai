@@ -13,6 +13,7 @@ from collections import Counter, deque
 
 from desk_config import DEFAULTS
 from shotlog.book import predict
+from shotlog.inventory import Inventory
 from shotlog.lag import LagWatch
 from shotlog.learning import Lessons
 from shotlog.rack import TableWatch
@@ -62,6 +63,7 @@ class Live:
         self.ready_rack, self.seconds = 1, 0
         self.labels = dict(OVERLAYS)
         self.table, self.looked, self.missed, self.unsaved = TableWatch(), None, None, deque()
+        self.inventory = Inventory()
         self.rack = dict(left=9, breaking=True, shots=0)
         self.nine_since, self.ended_at = None, None
         self.weights = lambda: None  # an approved player model, if there is one
@@ -151,6 +153,7 @@ class Live:
             return self.where(True)
 
     def open_source(self, source, identity):
+        self.inventory = Inventory()
         self.halt, self.identity = Halt(), identity
         self.frame, self.problem, self.current, self.calls = b"", "", None, {}
         self.table, self.looked, self.missed, self.nine_since, self.ended_at = TableWatch(), None, None, None, None
@@ -344,6 +347,8 @@ class Live:
             self.frame, self.seconds = picture, t
             self.save()
             now = self.config.get("table_now")
+            if not now or now["t"] != self.looked:
+                self.inventory.update(now, self.config.get("remaining") or (), self.staged, moving)
             if now and now["t"] != self.looked:
                 self.shooter.rack_table(now | dict(racking=self.config.get("phase") in ("break", "preparing")))
                 self.check_view(now)
@@ -437,7 +442,10 @@ class Live:
 
     def origin(self):
         """Where a shot comes from and what was set up at that time, for the log and for training."""
+        settings = self.config.get("settings") or DEFAULTS
         marks = dict(areas=self.area_version, shirts=self.shooter.shirts.counts(), player_model="approved" if self.config.get("stance_weights") else "original",
+                     detection={k: settings.get(k) for k in ("model", "size", "confidence")},
+                     layout=self.shooter.layout,
                      sources=self.config.get("shown", []), moved=self.shooter.unsure)
         return dict(session=self.session, recording=self.recording, marks=marks)
 
@@ -557,6 +565,7 @@ class Live:
                 areas=dict(rows=kept["rows"], table=[] if s.above else self.zones.get(self.area_key("table"))["rows"], version=kept["version"], moved=s.unsure, can_check=s.above, proposed=self.proposals(kept["rows"]) if self.running else []),
                 profiles=self.lessons.offers() if self.match else [], lesson=self.lessons.last,
                 running=self.running, status=self.status, problem=self.problem, phase=self.config.get("phase") if self.running else None,
+                inventory=self.inventory.current if self.running and self.mode != "lag" and not (self.config.get("metrics") or {}).get("lost") else None,
                 seconds=self.seconds, current=self.current, notes=list(self.notes), metrics=self.config.get("metrics") or {},
                 sources=self.config.get("shown", []), live=self.config.get("live", False),
                 people=[dict(track=p["track"], box=p["box"], shirt=p["shirt"], aiming=p["aim"] >= 0.5,

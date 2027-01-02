@@ -1,5 +1,8 @@
 # 9-ball AI on Windows
 
+**Detection-first branch** · [Operator check, measured results, training and rollback](docs/shotlog/detection-first.md).
+The live logger retains the original weights. Fine-tuning trials are for offline comparisons.
+
 **Shot logger:** a small program of its own that recognises the player by shirt and keeps an editable shot log. See [docs/shotlog/README.md](docs/shotlog/README.md).
 
 ## Sharks Arena player review v3

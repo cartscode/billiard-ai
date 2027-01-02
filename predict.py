@@ -13,6 +13,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image")
     parser.add_argument("--weights", type=Path, default=REVIEWED)
+    parser.add_argument("--stripe", type=Path, help="Optional 1/9 classifier for offline comparisons")
     parser.add_argument("--cpu", action="store_true")
     parser.add_argument("--out", type=Path, default=Path("prediction.jpg"))
     args = parser.parse_args()
@@ -21,7 +22,7 @@ def main():
     frame = cv2.imread(args.image)
     if frame is None:
         parser.error("Cannot read the input image")
-    model = Detector(args.weights.resolve(), device="cpu" if args.cpu else None, use_stripe=True)
+    model = Detector(args.weights.resolve(), device="cpu" if args.cpu else None, use_stripe=True, stripe=args.stripe)
     result = model.predict(frame)
     if not cv2.imwrite(str(args.out), result.plot(conf=False, line_width=2)):
         raise SystemExit("Could not save output")

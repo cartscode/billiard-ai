@@ -133,6 +133,14 @@ class Net:
         return [types.SimpleNamespace(boxes=types.SimpleNamespace(data=rows, xyxy=rows[:, :4], conf=rows[:, 4]))]
 
 
+def test_staff_cannot_reenter_through_the_general_person_model():
+    stance = Net([[100, 100, 200, 300, .93, 2], [500, 100, 600, 300, .4, 2]])
+    general = Net([[105, 100, 200, 300, .95, 0], [170, 100, 270, 300, .92, 0],
+                   [500, 100, 600, 300, .95, 0]])
+    people = find_people(FRAME, 0, stance, "cpu", general, TUNING)
+    assert [p.get("reject") for p in people[2:]] == ["staff overlap", None, None]
+
+
 def test_every_rejected_box_has_a_reason():
     stance = Net([[100, 100, 200, 300, 0.9, 1], [300, 100, 400, 300, 0.8, 2], [5, 5, 9, 9, 0.9, 0]])
     general = Net([[102, 100, 200, 300, 0.9, 0], [500, 100, 600, 300, 0.7, 0], [700, 100, 800, 300, 0.2, 0]])

@@ -56,6 +56,9 @@ def find_people(frame, t, stance, device, general, tuning):
             p["reject"] = "too small"
         found.append(p)
     known = [p for p in found if "reject" not in p]
+    # The generic person network has no staff class. A second box for the
+    # same official must not put them straight back into shirt matching.
+    staff = [p for p in found if p.get("reject") == "staff" and p["conf"] >= 0.65]
     seen = general.predict(frame, classes=[0], device=device, conf=0.15, verbose=False, imgsz=size)[0].boxes if general else None
     for box, conf in zip(seen.xyxy.tolist(), seen.conf.tolist()) if general else ():
         p = dict(box=list(map(round, box)), aim=0.0, conf=conf, by="person")
@@ -65,6 +68,8 @@ def find_people(frame, t, stance, device, general, tuning):
             p["reject"] = "same person"
         elif conf < 0.4:
             p["reject"] = "too uncertain"
+        elif any(overlap(p["box"], q["box"])[0] >= 0.6 for q in staff):
+            p["reject"] = "staff overlap"
         found.append(p)
     return found
 

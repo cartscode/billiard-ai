@@ -487,6 +487,8 @@ def run(config, stop, publish, record, scan=False):
                     history.popleft()
             if recognise:
                 config["picture"] = frame
+                if not ready:
+                    config["table_now"] = None
             config["at"] = dict(frame=pair[0][0], picture=i, time=round(t + config["start"], 3))
             if config["phase"] != phase:
                 same = recognise and {phase, config["phase"]} <= {"playing", *WATCHED}
@@ -538,6 +540,8 @@ def run(config, stop, publish, record, scan=False):
                     trace = []
                     clip = None
             if not scan and ready:
+                if recognise and hasattr(model, "outside"):
+                    model.outside = config.get("outside")
                 r = model.predict(frame, conf=tuning["confidence"])
                 looks += 1
                 unsure = getattr(r, "unsure", {})
@@ -559,6 +563,7 @@ def run(config, stop, publish, record, scan=False):
                 if recognise:  # for the rack: where every ball lies in this picture
                     config["table_now"] = dict(
                         t=t + config["start"], ready=ready, moving=bool(tracker.shot), pockets=sum(d["class"] == "pocket" for d in dets),
+                        uncertain=[NUMBER[d["class"]] for d in dets if d.get("unsure") and d["class"] in NUMBER],
                         balls=[(NUMBER[d["class"]], (d["bbox"][0] + d["bbox"][2]) / 2, (d["bbox"][1] + d["bbox"][3]) / 2)
                                for d in dets if d["class"] in NUMBER],
                         table=[(x, y / tracker.cfg["aspect"]) for x, y in table])
